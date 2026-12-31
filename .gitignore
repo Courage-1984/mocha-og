@@ -1,0 +1,8 @@
+# Private reference material (never commit)
+/assets/
+node_modules/
+/dist/
+mocha-og-output/
+examples/*/out/
+*.log
+.env*
