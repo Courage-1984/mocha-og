@@ -43,6 +43,14 @@ The default icon set is what current browsers use. `icons: { preset: 'full' }` a
 
 `inject` keeps tags and files that are already there and tells you about them. Use `--dry-run` to look first, `--replace` to swap existing tags and `--force` to overwrite existing files. Existing JSON-LD is never removed.
 
+**Run `inject` after every site build.** Most build tools recreate `dist` each time, which removes everything `inject` added. The site still works, so the missing previews and icons are easy to overlook. Make it part of the build command:
+
+```json
+"build": "vite build && mocha-og inject dist"
+```
+
+If you edit the HTML by hand and have no build step, the tags stay put.
+
 ## Config
 
 ```ts
@@ -50,10 +58,11 @@ import { defineConfig } from 'mocha-og';
 
 export default defineConfig({
   site: { name: 'Bean There', url: 'https://beanthere.example', description: 'Small-batch coffee.', locale: 'en_US' },
-  logo: './logo.svg', // or { src, black, white }
+  logo: './logo.svg', // or { src, black, white, dark }
   colors: { theme: '#7c4a2d' }, // optional: read from the logo otherwise
   palette: './tokens.json', // optional: design tokens, Figma variables or a Coolors URL
   overrides: { 'favicon-16x16.png': './icons/16.svg' },
+  social: { style: 'split' }, // 'clean' (default), 'bold' or 'split'
   organization: { type: 'LocalBusiness', telephone: '...', address: { addressLocality: '...' } },
   pages: [
     { path: '/', title: 'Home', description: '...' },
@@ -66,6 +75,18 @@ export default defineConfig({
 `pages` can also be the path of a JSON file. All options are in [src/config/schema.ts](src/config/schema.ts).
 
 **Overrides** use the file's path inside `public/`. The 16, 32 and 48px `favicon-NxN.png` overrides also go into `favicon.ico`. Detailed logos usually need a simpler 16px version. Logos with glows or gradients may need their own black and white files.
+
+**Logos** can also be PNG, WebP or JPEG, ideally 512px or larger. You then get no SVG favicon or SVG logo files.
+
+**Dark tabs:** if the logo is hard to see on a dark browser tab, `favicon.svg` switches to the white version, or to `logo.dark` if you set it.
+
+**Sites in a subfolder**, such as GitHub Pages: include the folder in `site.url` (`https://you.github.io/repo/`) and write page paths without it (`/about`).
+
+## Emoji and other scripts
+
+- Emoji: `npm install -D @twemoji/svg`, or point `social.emoji` at a folder of SVGs named by code point.
+- Hebrew, Arabic, Japanese and others: list font files in `social.fallbackFonts`. Cards are laid out right to left when `site.locale` calls for it.
+- For Arabic use Cairo, IBM Plex Sans Arabic or Amiri. The card renderer misplaces the dots of Noto Sans Arabic.
 
 ## Your own card design
 
@@ -85,7 +106,7 @@ export default defineConfig({
 });
 ```
 
-Functions are drawn with [Satori](https://github.com/vercel/satori), which supports a subset of CSS. HTML files can use any CSS and are drawn in Chromium, so they need `npm install -D playwright && npx playwright install chromium`. See [the example](examples/demo/poster.html). Card fonts must be TTF, OTF or WOFF.
+Functions are drawn with [Satori](https://github.com/vercel/satori), which supports a subset of CSS. HTML files can use any CSS and are drawn in Chromium, so they need `npm install -D playwright && npx playwright install chromium`. See [the example](examples/demo/poster.html).
 
 ## Good to know
 

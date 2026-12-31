@@ -9,7 +9,7 @@ export default defineConfig({
   },
   logo: './logo.svg',
   output: 'out',
-  social: { templates: { poster: './poster.html' } },
+  social: { style: 'split', templates: { poster: './poster.html' } },
   pages: [
     { path: '/', title: 'Coffee roasted on Tuesdays', description: 'Small-batch beans, posted the same day they leave the roaster.' },
     {
