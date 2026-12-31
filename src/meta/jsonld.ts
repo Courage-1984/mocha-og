@@ -1,4 +1,4 @@
-import { pageKey } from '../config/load.js';
+import { pageKey } from '../config/key.js';
 import type { Config, Page } from '../config/schema.js';
 import type { Report } from '../util.js';
 import { absolute, cardUrl, pageUrl } from './urls.js';

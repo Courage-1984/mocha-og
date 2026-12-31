@@ -4,7 +4,13 @@ Favicons, logo variants, social cards, meta tags, JSON-LD and colour tokens, all
 
 (Not related to the Mocha test framework.)
 
-## Quick start
+## In the browser
+
+**[Open the studio](https://courage-1984.github.io/mocha-og/)**: add a logo, see everything live, download the pack. It runs entirely in your browser, so nothing is uploaded. Projects can be exported and built with the command line tool, and the other way round.
+
+Two things need the command line: cards designed in your own HTML or code, and logos with live text (or convert the text to outlines first).
+
+## On the command line
 
 Not on npm yet. From a clone:
 
@@ -113,6 +119,17 @@ Functions are drawn with [Satori](https://github.com/vercel/satori), which suppo
 - Platforms change their cover sizes. The LinkedIn company (4200x700) and Google Business (1024x576) sizes come from third-party guides or convention, not official documentation.
 - Only use configs, templates and logos you trust. Configs run as code.
 
+## Development
+
+| Command | Does |
+|---|---|
+| `npm test` | Test the engine and command line tool |
+| `npm run web:dev` | Run the studio locally |
+| `npm run web:build` | Build the studio into `web/dist` |
+| `npm run test:web` | Test the built studio. Set `BROWSERS=chromium,firefox,webkit` for all three |
+
+The engine in `src/` is shared. `src/platform/node.ts` and `web/src/platform.ts` supply what differs: files, fonts and image decoding. Every push to `main` tests and publishes the studio.
+
 ## Licence
 
-MIT. The Logi-Ink logo and the bundled Inter font have their own terms: see [NOTICE](NOTICE).
+MIT. The Logi-Ink logo, fonts, emoji and renderer have their own terms: see [NOTICE](NOTICE).

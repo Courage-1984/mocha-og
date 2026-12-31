@@ -19,7 +19,7 @@ export async function buildIcons(config: Config, logo: Logo, palette: Palette, o
   const icon = (svg: Svg, width: number, height = width, bg?: string, scale = 1) => () =>
     draw(svg, { width, height, background: bg, scale });
 
-  const ico: { size: number; png: Buffer }[] = [];
+  const ico: { size: number; png: Uint8Array }[] = [];
   for (const size of [16, 32, 48]) {
     ico.push({ size, png: await out.png(`favicon-${size}x${size}.png`, size, size, icon(logo.color, size)) });
   }

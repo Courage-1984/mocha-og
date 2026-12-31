@@ -1,48 +1,26 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import sharp from 'sharp';
 import type { Config, Page } from '../config/schema.js';
-import { pageKey } from '../config/load.js';
 import { logoFor, type Logo } from '../logo.js';
 import type { Output } from '../output.js';
 import { contrast, mix, readableOn } from '../palette/color.js';
 import type { Palette } from '../palette/index.js';
+import { shrinkTo } from '../pixels.js';
+import { platform } from '../platform/index.js';
 import { draw } from '../svg.js';
-import { dataUri, escapeHtml, MochaError, type Report } from '../util.js';
+import { dataUri, escapeHtml, MochaError, toText, type Report } from '../util.js';
+import { BANNERS, CARD, pageSlug, SQUARE } from './sizes.js';
 import { isRtl, Renderer } from './render.js';
 import { banner, builtins } from './templates.js';
 import type { CardContext, CardTemplate } from './types.js';
 
-export const CARD = { width: 1200, height: 630 };
-const SQUARE = { width: 1200, height: 1200 };
-
-/** Cover sizes, with the part that stays visible after cropping. */
-export const BANNERS: Record<string, { width: number; height: number; safe: { width: number; height: number } }> = {
-  'linkedin-personal': { width: 1584, height: 396, safe: { width: 900, height: 340 } },
-  'linkedin-company': { width: 4200, height: 700, safe: { width: 2600, height: 560 } },
-  // Twice the 851x315 display size. Phones crop the sides.
-  facebook: { width: 1702, height: 630, safe: { width: 1200, height: 560 } },
-  x: { width: 1500, height: 500, safe: { width: 1200, height: 340 } },
-  // YouTube documents 1235x338 at 2048 wide, which is this at 2560.
-  youtube: { width: 2560, height: 1440, safe: { width: 1544, height: 423 } },
-  'google-business': { width: 1024, height: 576, safe: { width: 820, height: 460 } },
-};
-
-/** "/blog/hello" -> "blog/hello", "/" -> "index". */
-export function pageSlug(path: string): string {
-  const parts = pageKey(path).split('/').filter(Boolean);
-  const clean = parts.map((p) => p.replace(/\.html?$/, '').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || '-');
-  return clean.join('/') || 'index';
-}
-export const cardPath = (page: Page) => `og/${pageSlug(page.path)}.png`;
+export { BANNERS, CARD, cardPath, pageSlug } from './sizes.js';
 
 async function template(config: Config, page: Page): Promise<CardTemplate> {
   const name = page.template ?? { website: 'brand', article: 'article', product: 'product', service: 'product' }[page.type];
   const custom = Object.hasOwn(config.social.templates, name) ? config.social.templates[name] : undefined;
   if (typeof custom === 'function') return custom;
   if (typeof custom === 'string') {
-    const file = resolve(config.root, custom);
-    const html = await readFile(file, 'utf8').catch(() => { throw new MochaError(`Template not found: ${file}`); });
+    const file = platform().resolve(config.root, custom);
+    const html = await platform().readFile(file).then(toText, () => { throw new MochaError(`Template not found: ${file}`); });
     return (ctx) =>
       html.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key: string) => {
         const value = key.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), ctx);
@@ -86,20 +64,23 @@ export async function buildSocial(config: Config, logo: Logo, palette: Palette, 
 
       const card = await template(config, page);
       const builtIn = Object.values(builtins).includes(card);
-      let image: string | undefined;
-      if (page.image) {
-        const file = resolve(config.root, page.image);
-        image = dataUri(
-          await sharp(file).rotate().resize(1200, 1200, { fit: 'inside', withoutEnlargement: true }).png().toBuffer()
-            .catch((e: Error) => { throw new MochaError(`Cannot read image for ${page.path}: ${file} (${e.message})`); }),
-        );
-      }
+      let image: Promise<string> | undefined;
+      const loadImage = async (path: string) => {
+        const file = platform().resolve(config.root, path);
+        try {
+          return dataUri(await platform().encode(shrinkTo(await platform().decode(await platform().readFile(file)), 1200)));
+        } catch (e) {
+          throw new MochaError(`Cannot read image for ${page.path}: ${file} (${(e as Error).message})`);
+        }
+      };
       for (const [suffix, size] of [['', CARD], ...(config.social.square ? [['-square', SQUARE] as const] : [])] as const) {
         const name = `og/${slug}${suffix}.png`;
-        const png = await out.emitPng(name, size.width, size.height, async () =>
-          renderer.render(await card(context(page, size, name, builtIn ? own : normal, image)), size.width, size.height),
-        );
-        if (png.length > 600_000) report.warn(`${name} is ${Math.round(png.length / 1024)} KB. Some chat apps skip previews this large.`);
+        await out.emitPng(name, size.width, size.height, async () => {
+          if (page.image) image ??= loadImage(page.image);
+          return renderer.render(await card(context(page, size, name, builtIn ? own : normal, await image)), size.width, size.height);
+        });
+        const png = out.files.get(`public/${name}`);
+        if (png && png.length > 600_000) report.warn(`${name} is ${Math.round(png.length / 1024)} KB. Some chat apps skip previews this large.`);
       }
     }
 
@@ -117,6 +98,6 @@ export async function buildSocial(config: Config, logo: Logo, palette: Palette, 
       await out.emitPng('social/avatar.png', 800, 800, () => draw(avatar, { width: 800, background, scale: 0.6 }));
     }
   } finally {
-    await renderer.close();
+    await platform().close?.();
   }
 }

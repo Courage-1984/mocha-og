@@ -54,9 +54,9 @@ describe('sites in a subfolder', () => {
     }));
 });
 
-describe('existing tags', () => {
-  const page = (head: string) => `<!doctype html>\n<html>\n<head>\n${head}\n</head>\n<body></body>\n</html>\n`;
+const page = (head: string) => `<!doctype html>\n<html>\n<head>\n${head}\n</head>\n<body></body>\n</html>\n`;
 
+describe('existing tags', () => {
   it('never describes the page image with our details', async () => {
     const { tags } = await setup();
     const { html } = injectHead(page('<meta property="og:image" content="/mine.jpg">'), tags);
@@ -118,6 +118,22 @@ describe('existing tags', () => {
     }));
 });
 
+describe('files in other encodings', () => {
+  it('leaves a page alone when it is not UTF-8, and keeps a byte order mark', () =>
+    sandbox(async (dir) => {
+      await mkdir(join(dir, 'dist'));
+      const latin = Buffer.from(page('<title>Caf\u00e9</title>'), 'latin1');
+      await writeFile(join(dir, 'dist/old.html'), latin);
+      await writeFile(join(dir, 'dist/index.html'), `\ufeff${page('<title>Caf\u00e9</title>')}`);
+      const config = await resolveConfig({ site, logo: 'l.svg', social: { banners: false, square: false } }, dir);
+      const { changed, warnings } = await inject(config, join(dir, 'dist'));
+      expect(changed).toEqual(['index.html']);
+      expect(warnings.join()).toContain('old.html: skipped, it is not saved as UTF-8');
+      expect(await readFile(join(dir, 'dist/old.html'))).toEqual(latin);
+      expect(await readFile(join(dir, 'dist/index.html'), 'utf8')).toMatch(/^\ufeff<!doctype html>/);
+    }));
+});
+
 describe('svg input', () => {
   it('ignores commented-out markup', () => {
     expect(parseSvg('<!-- <svg viewBox="0 0 1 1"> --><svg viewBox="0 0 9 9"><g/></svg>').box).toEqual([0, 0, 9, 9]);
@@ -126,11 +142,11 @@ describe('svg input', () => {
     expect(parseSvg('<svg width="1in" height="72pt"><g/></svg>').box).toEqual([0, 0, 96, 96]);
     expect(() => parseSvg('<svg width="100%" height="100%"><g/></svg>')).toThrow(/viewBox/);
   });
-  it('copes with an undeclared xlink prefix and Illustrator entities', () => {
+  it('copes with an undeclared xlink prefix and Illustrator entities', async () => {
     const svg = '<svg viewBox="0 0 9 9"><defs><g id="q"><path d="M0 0h9v9z"/></g></defs><use xlink:href="#q"/></svg>';
-    expect(() => rasterize(compose(parseSvg(svg), { width: 9 }))).not.toThrow();
+    await expect(rasterize(compose(parseSvg(svg), { width: 9 }))).resolves.toBeTruthy();
     const ai = '<!DOCTYPE svg [ <!ENTITY ns_svg "http://www.w3.org/2000/svg"> ]><svg xmlns="&ns_svg;" viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg>';
-    expect(() => rasterize(compose(parseSvg(ai), { width: 9 }))).not.toThrow();
+    await expect(rasterize(compose(parseSvg(ai), { width: 9 }))).resolves.toBeTruthy();
   });
 });
 

@@ -6,3 +6,5 @@ mocha-og-output/
 examples/*/out/
 *.log
 .env*
+/web/dist/
+/web/.assets/

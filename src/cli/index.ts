@@ -5,6 +5,7 @@ import { relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { build, inject, validate } from '../build.js';
 import { CONFIG_NAMES, loadConfig } from '../config/load.js';
+import '../platform/node.js';
 import { extractColors, parsePalette } from '../palette/index.js';
 import { parseSvg } from '../svg.js';
 import { MochaError } from '../util.js';

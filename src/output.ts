@@ -1,64 +1,71 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import sharp from 'sharp';
 import type { Config } from './config/schema.js';
-import { compose, optimizePng, parseSvg, rasterize } from './svg.js';
-import { MochaError, type Report } from './util.js';
+import { platform } from './platform/index.js';
+import { compose, parseSvg, rasterize } from './svg.js';
+import { MochaError, toBytes, toText, type Report } from './util.js';
 
-/** Writes files and swaps in the user's overrides. */
+type Make<T> = () => T | Promise<T>;
+
+export interface OutputOptions {
+  /** Limit the build to some public files, which keeps live previews quick. */
+  only?: (name: string) => boolean;
+  /** Skip the slow final compression. */
+  draft?: boolean;
+}
+
+/** Collects files in memory and swaps in the user's overrides. */
 export class Output {
-  readonly dir: string;
-  readonly files: string[] = [];
+  readonly files = new Map<string, Uint8Array>();
   private used = new Set<string>();
 
   constructor(
     private config: Config,
     private report: Report,
-  ) {
-    this.dir = resolve(config.root, config.output);
+    private options: OutputOptions = {},
+  ) {}
+
+  write(path: string, data: Uint8Array | string) {
+    this.files.set(path, typeof data === 'string' ? toBytes(data) : data);
   }
 
-  async write(path: string, data: Buffer | string) {
-    const file = join(this.dir, path);
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, data);
-    if (!this.files.includes(path)) this.files.push(path);
-  }
-
-  private async override(name: string): Promise<{ file: string; data: Buffer } | undefined> {
+  private async override(name: string): Promise<{ file: string; data: Uint8Array } | undefined> {
     const source = this.config.overrides[name];
     if (!source) return undefined;
     this.used.add(name);
-    const file = resolve(this.config.root, source);
+    const file = platform().resolve(this.config.root, source);
     try {
-      return { file, data: await readFile(file) };
+      return { file, data: await platform().readFile(file) };
     } catch {
       throw new MochaError(`Override for ${name} not found: ${file}`);
     }
   }
 
   /** The override for a PNG if there is one, else the generated picture. */
-  async png(name: string, width: number, height: number, make: () => Buffer | Promise<Buffer>): Promise<Buffer> {
+  async png(name: string, width: number, height: number, make: Make<Uint8Array>): Promise<Uint8Array> {
+    const finish = (png: Uint8Array) => (this.options.draft ? png : platform().optimize(png));
     const custom = await this.override(name);
-    if (!custom) return optimizePng(await make());
+    if (!custom) return finish(await make());
     if (custom.file.toLowerCase().endsWith('.svg')) {
-      return optimizePng(rasterize(compose(parseSvg(custom.data.toString('utf8')), { width, height })));
+      return finish(await rasterize(compose(parseSvg(toText(custom.data)), { width, height })));
     }
-    const meta = await sharp(custom.data).metadata();
-    if (meta.width !== width || meta.height !== height) {
-      throw new MochaError(`Override for ${name} must be ${width}x${height}, but ${custom.file} is ${meta.width}x${meta.height}.`);
+    const picture = await platform().decode(custom.data).catch(() => { throw new MochaError(`Override for ${name} is not a picture: ${custom.file}`); });
+    if (picture.width !== width || picture.height !== height) {
+      throw new MochaError(`Override for ${name} must be ${width}x${height}, but ${custom.file} is ${picture.width}x${picture.height}.`);
     }
-    return meta.format === 'png' ? custom.data : sharp(custom.data).png().toBuffer();
+    return picture.format === 'png' ? custom.data : platform().encode(picture);
   }
 
-  async emitPng(name: string, width: number, height: number, make: () => Buffer | Promise<Buffer>): Promise<Buffer> {
-    const png = await this.png(name, width, height, make);
-    await this.write(`public/${name}`, png);
-    return png;
+  private wanted(name: string) {
+    if (!this.options.only || this.options.only(name)) return true;
+    if (this.config.overrides[name]) this.used.add(name);
+    return false;
   }
 
-  async emitFile(name: string, make: () => Buffer | string | Promise<Buffer | string>) {
-    await this.write(`public/${name}`, (await this.override(name))?.data ?? (await make()));
+  async emitPng(name: string, width: number, height: number, make: Make<Uint8Array>) {
+    if (this.wanted(name)) this.write(`public/${name}`, await this.png(name, width, height, make));
+  }
+
+  async emitFile(name: string, make: Make<Uint8Array | string>) {
+    if (this.wanted(name)) this.write(`public/${name}`, (await this.override(name))?.data ?? (await make()));
   }
 
   warnUnusedOverrides() {

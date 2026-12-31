@@ -14,12 +14,12 @@ import { Report } from '../src/util.js';
 
 const palette = { theme: '#112233', accent: '#445566', background: '#ffffff', text: '#0a0a0a' };
 const site = { name: 'A & B', url: 'https://a.example' };
-const pixels = async (svg: string) => sharp(rasterize(svg)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+const pixels = async (svg: string) => sharp(await rasterize(svg)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 
 describe('icons', () => {
   it('encodes ICO directory entries that point at the PNG data', () => {
     const images = [16, 256].map((size) => ({ size, png: Buffer.from(`png-${size}`) }));
-    const ico = encodeIco(images);
+    const ico = Buffer.from(encodeIco(images));
     expect([ico.readUInt16LE(0), ico.readUInt16LE(2), ico.readUInt16LE(4)]).toEqual([0, 1, 2]);
     expect([ico.readUInt8(6), ico.readUInt8(22)]).toEqual([16, 0]);
     images.forEach(({ png }, i) => {

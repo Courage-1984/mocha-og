@@ -1,7 +1,5 @@
-import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, sep } from 'node:path';
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5';
-import { pageKey } from '../config/load.js';
+import { pageKey } from '../config/key.js';
 import { isIsoDate, type Config, type Page } from '../config/schema.js';
 import type { HeadTag } from '../meta/head.js';
 import { MochaError, type Report } from '../util.js';
@@ -16,6 +14,9 @@ function* elements(node: T.Node): Generator<T.Element> {
 }
 const attr = (el: T.Element, name: string) => el.attrs.find((a) => a.name === name)?.value;
 const textOf = (el: T.Element) => el.childNodes.map((n) => ('value' in n ? n.value : '')).join('').trim();
+
+/** A byte order mark counts as text to the parser, which would end the head before it starts. */
+const withoutBom = (html: string) => html.replace(/^\uFEFF/, '');
 
 function headOf(html: string) {
   const doc = parse(html, { sourceCodeLocationInfo: true });
@@ -48,18 +49,9 @@ const isIcon = (key: string) => /^(link:(icon|mask-icon|apple-touch-icon)|meta:m
 
 /** Canonical URL written by the site itself, not by an earlier run. */
 export function ownCanonical(html: string): string | undefined {
-  const head = headOf(html.replace(BLOCK, ''));
+  const head = headOf(withoutBom(html).replace(BLOCK, ''));
   for (const el of head ? elements(head) : []) if (tagKey(el) === 'link:canonical') return attr(el, 'href');
   return undefined;
-}
-
-export async function htmlFiles(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => { throw new MochaError(`HTML folder not found: ${dir}`); });
-  return entries
-    .filter((f) => f.isFile() && /\.html?$/i.test(f.name))
-    .map((f) => relative(dir, join(f.parentPath, f.name)).split(sep).join('/'))
-    .filter((f) => !f.split('/').includes('node_modules'))
-    .sort();
 }
 
 /** "about/index.html" -> "/about/", "about.html" -> "/about". */
@@ -70,10 +62,10 @@ export interface ScannedPage {
   page: Page;
 }
 
-/** Read pages from built HTML. Pages listed in the config win over what is found. */
-export async function scanHtml(dir: string, config: Config, report: Report): Promise<ScannedPage[]> {
+/** Read pages from built HTML, given as file name and text. Pages listed in the config win over what is found. */
+export function scanHtml(html: Map<string, string>, config: Config, report: Report): ScannedPage[] {
   const found: ScannedPage[] = [];
-  for (const file of await htmlFiles(dir)) {
+  for (const [file, source] of html) {
     const path = fileToPath(file);
     const listed = config.pages.find((p) => pageKey(p.path) === pageKey(path));
     if (listed) {
@@ -86,7 +78,7 @@ export async function scanHtml(dir: string, config: Config, report: Report): Pro
       continue;
     }
     const tags = new Map<string, T.Element>();
-    const head = headOf(await readFile(join(dir, file), 'utf8'));
+    const head = headOf(withoutBom(source));
     let redirect = false;
     for (const el of head ? elements(head) : []) {
       if (el.tagName === 'meta' && attr(el, 'http-equiv')?.toLowerCase() === 'refresh') redirect = true;
@@ -141,7 +133,8 @@ function insertionPoint(html: string): number {
  * Tags already on the page are kept and ours left out, unless `replace` is set.
  */
 export function injectHead(source: string, tags: HeadTag[], { replace = false } = {}): { html: string; kept: string[] } {
-  let html = source.replace(BLOCK, '');
+  const bom = source.slice(0, source.length - withoutBom(source).length);
+  let html = withoutBom(source).replace(BLOCK, '');
   const ours = new Set(tags.map((t) => groupOf(t.key)));
   const kept = new Set<string>();
   const cuts: [number, number][] = [];
@@ -169,27 +162,5 @@ export function injectHead(source: string, tags: HeadTag[], { replace = false } 
   // Apps fall back to og:image, so a page's own one needs no Twitter copy of ours.
   if (skip.has('og:image')) skip.add('twitter:image');
   const lines = tags.filter((t) => !skip.has(groupOf(t.key))).map((t) => t.html.replaceAll('\n', eol));
-  return { html: html.slice(0, at) + [START, ...lines, END, ''].join(eol) + html.slice(at), kept: [...kept] };
+  return { html: bom + html.slice(0, at) + [START, ...lines, END, ''].join(eol) + html.slice(at), kept: [...kept] };
 }
-
-/** Copy generated files into the site. Different files already there are kept unless forced. */
-export async function copyAssets(from: string, files: string[], to: string, force: boolean, report: Report): Promise<number> {
-  let copied = 0;
-  for (const file of files) {
-    const target = join(to, file);
-    const current = await readFile(target).catch(() => undefined);
-    if (current) {
-      if (current.equals(await readFile(join(from, file)))) continue;
-      if (!force) {
-        report.warn(`Kept existing ${file}. Use --force to overwrite it.`);
-        continue;
-      }
-    }
-    await mkdir(dirname(target), { recursive: true });
-    await cp(join(from, file), target);
-    copied++;
-  }
-  return copied;
-}
-
-export const writeHtml = (file: string, html: string) => writeFile(file, html);

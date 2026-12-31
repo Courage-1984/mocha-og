@@ -1,10 +1,9 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import sharp from 'sharp';
 import type { Config } from './config/schema.js';
 import { contrast } from './palette/color.js';
-import { compose, draw, mono, parseSvg, pngAsSvg, rasterize, type Svg } from './svg.js';
-import { dataUri, MochaError, type Report } from './util.js';
+import { shrinkTo } from './pixels.js';
+import { platform } from './platform/index.js';
+import { compose, drawPixels, mono, parseSvg, pngAsSvg, type Svg } from './svg.js';
+import { dataUri, MochaError, toBytes, toText, type Report } from './util.js';
 
 export interface Logo {
   color: Svg;
@@ -32,14 +31,13 @@ const logoSpec = (config: Config): { src: string; black?: string; white?: string
 export const isVectorLogo = (config: Config) => logoSpec(config).src.toLowerCase().endsWith('.svg');
 
 /** Straight RGBA pixels of the logo, on a transparent square. */
-export async function logoPixels(svg: Svg, size = 96): Promise<Buffer> {
-  return sharp(await draw(svg, { width: size })).ensureAlpha().raw().toBuffer();
-}
+export const logoPixels = (svg: Svg, size = 96): Uint8Array => drawPixels(svg, { width: size }).data;
 
-const hexAt = (px: Buffer, i: number) => `#${px.subarray(i, i + 3).toString('hex')}`;
+const hexAt = (px: Uint8Array, i: number) =>
+  `#${((1 << 24) | (px[i]! << 16) | (px[i + 1]! << 8) | px[i + 2]!).toString(16).slice(1)}`;
 
 /** Share of visible pixels that border a clearly different one inside the logo. */
-function innerDetail(px: Buffer): number {
+function innerDetail(px: Uint8Array): number {
   const row = Math.sqrt(px.length / 4) * 4;
   let visible = 0;
   let edges = 0;
@@ -54,7 +52,7 @@ function innerDetail(px: Buffer): number {
 }
 
 /** The colour shared by the middle of all four edges, if there is one. */
-function edgeColor(px: Buffer): string | undefined {
+function edgeColor(px: Uint8Array): string | undefined {
   const size = Math.sqrt(px.length / 4);
   const half = size >> 1;
   const at = (x: number, y: number) => (y * size + x) * 4;
@@ -68,18 +66,19 @@ export async function loadLogo(config: Config, report: Report): Promise<Logo> {
   const spec = logoSpec(config);
   const vector = isVectorLogo(config);
   const read = async (path: string): Promise<{ svg: Svg; text: string }> => {
-    const file = resolve(config.root, path);
-    const data = await readFile(file).catch(() => { throw new MochaError(`Logo not found: ${file}`); });
+    const file = platform().resolve(config.root, path);
+    const data = await platform().readFile(file).catch(() => { throw new MochaError(`Logo not found: ${file}`); });
     try {
       if (path.toLowerCase().endsWith('.svg')) {
-        const text = data.toString('utf8').replace(/^\uFEFF/, '');
+        const text = toText(data).replace(/^\uFEFF/, '');
         const svg = parseSvg(text);
-        rasterize(compose(svg, { width: 16 }));
+        platform().render(compose(svg, { width: 16 })); // Fails here if the markup is broken.
         return { svg, text };
       }
-      const { data: png, info } = await sharp(data).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true });
-      if (Math.max(info.width, info.height) < 512) report.warn(`${path} is only ${info.width}x${info.height}, so large images will look soft. An SVG logo is best.`);
-      return { svg: pngAsSvg(png, info.width, info.height), text: '' };
+      const picture = shrinkTo(await platform().decode(data), 1024);
+      const { width, height } = picture;
+      if (Math.max(width, height) < 512) report.warn(`${path} is only ${width}x${height}, so large images will look soft. An SVG logo is best.`);
+      return { svg: pngAsSvg(await platform().encode(picture), width, height), text: '' };
     } catch (e) {
       throw new MochaError(`Cannot read logo ${file}: ${(e as Error).message}`);
     }
@@ -91,7 +90,7 @@ export async function loadLogo(config: Config, report: Report): Promise<Logo> {
   let dark = await optional(spec.dark);
   if (/<text\b/.test(source)) report.warn('The logo contains live text, which looks different where its font is missing. Convert it to outlines.');
 
-  const px = await logoPixels(color);
+  const px = logoPixels(color);
   let visible = 0;
   for (let i = 3; i < px.length; i += 4) if (px[i]! > 128) visible++;
   if (!visible) throw new MochaError(`The logo ${spec.src} renders as an empty picture.`);
@@ -112,7 +111,7 @@ export async function loadLogo(config: Config, report: Report): Promise<Logo> {
 /** Use the coloured logo where it is visible on the background, else black or white. */
 export async function logoFor(logo: Logo, background: string): Promise<Svg> {
   if (logo.solid) return logo.color;
-  const px = await logoPixels(logo.color, 48);
+  const px = logoPixels(logo.color, 48);
   let total = 0;
   let readable = 0;
   for (let i = 0; i < px.length; i += 4) {
@@ -130,7 +129,7 @@ export function themedFavicon(logo: Logo): string {
   const light = compose(logo.color, { width: 512 });
   if (!logo.dark) return light;
   // As an image, the second logo cannot clash with ids or styles in the first.
-  const dark = dataUri(Buffer.from(compose(logo.dark, { width: 512 })), 'image/svg+xml');
+  const dark = dataUri(toBytes(compose(logo.dark, { width: 512 })), 'image/svg+xml');
   const style = '<style>#mocha-dark{display:none}@media (prefers-color-scheme:dark){#mocha-light{display:none}#mocha-dark{display:inline}}</style>';
   const inner = light.slice(light.indexOf('>') + 1, light.lastIndexOf('</svg>'));
   return `${light.slice(0, light.indexOf('>') + 1)}${style}<g id="mocha-light">${inner}</g><image id="mocha-dark" href="${dark}" width="512" height="512"/></svg>`;

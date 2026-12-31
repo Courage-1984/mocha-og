@@ -1,0 +1,48 @@
+export type Section = 'logo' | 'site' | 'colours' | 'cards' | 'pages' | 'icons' | 'organisation' | 'advanced';
+export interface Check {
+  text: string;
+  section?: Section;
+  error?: boolean;
+}
+
+const RULES: [RegExp, Section, string?][] = [
+  [/^The black and white logo variants lose/, 'logo', 'The black and white versions of your logo lose the detail inside it. Add your own versions under Logo.'],
+  [/^The logo fills its whole canvas/, 'logo', 'Your logo has a solid background, so it has no usable black or white version. Use a logo with a transparent background, or add your own versions.'],
+  [/^The logo contains live text/, 'logo', 'Your logo contains live text, which may be missing here. In your design app, convert the text to outlines and export it again.'],
+  [/^The logo .* renders as an empty picture/, 'logo', 'Your logo draws as an empty picture. If it is made of live text, convert the text to outlines first.'],
+  [/^No pages configured/, 'pages', 'There are no pages, so no share cards or head tags are made. Add one under Pages.'],
+  [/^The card fonts have no glyph for "(.*)"\./, 'advanced', 'The card font cannot draw "$1". Add a font that can under Advanced.'],
+  [/^Low contrast/, 'colours'],
+  [/Noto Sans Arabic/, 'advanced'],
+  [/^Override "(.*)" matches/, 'icons', 'Your replacement for $1 is not used. It may need the full icon set.'],
+  [/^Override for/, 'icons'],
+  [/^(Cannot read logo|Logo not found)/, 'logo'],
+  [/^(Font not found)/, 'advanced'],
+  [/^Palette/, 'colours'],
+  [/ is only \d+x\d+/, 'logo'],
+  [/^og\//, 'pages'],
+  [/^social\//, 'cards'],
+  [/^\//, 'pages'],
+  [/(Organization|LocalBusiness|ProfessionalService|Store|Restaurant) has no/, 'organisation'],
+];
+const PATHS: Record<string, Section> = { site: 'site', logo: 'logo', colors: 'colours', palette: 'colours', icons: 'icons', social: 'cards', pages: 'pages', organization: 'organisation', overrides: 'icons', publicPath: 'advanced' };
+
+export function toCheck(warning: string): Check {
+  if (/(LocalBusiness|ProfessionalService|Store|Restaurant) has no/.test(warning)) return { text: warning, section: 'organisation' };
+  for (const [pattern, section, text] of RULES) {
+    const match = pattern.exec(warning);
+    if (match) return { text: text ? text.replace('$1', match[1] ?? '') : warning, section };
+  }
+  return { text: warning };
+}
+
+/** Turn a config error into one line per field. */
+export function toErrors(message: string): Check[] {
+  const lines = [...message.matchAll(/✖ (.*?)(?:\n\s*→ at (.*))?(?=\n✖|\n*$)/g)];
+  if (!lines.length) return [{ ...toCheck(message), error: true }];
+  return lines.map(([, text, path]) => {
+    const [top = '', index] = (path ?? '').split(/[.[\]]+/);
+    const where = top === 'pages' && index ? `Page ${Number(index) + 1}, ${path!.split('.').pop()}` : (path ?? '').split('.').pop();
+    return { text: `${where ? `${where[0]!.toUpperCase()}${where.slice(1)}: ` : ''}${text}`, section: PATHS[top], error: true };
+  });
+}

@@ -1,0 +1,40 @@
+import type { Palette } from '../../src/palette/index.js';
+
+export type Files = Record<string, Uint8Array>;
+/** Config as typed so far. It may not be valid yet. */
+export type Draft = Record<string, any>;
+
+export interface Preview {
+  files: Files;
+  palette: Palette;
+  warnings: string[];
+  /** Colours found in the logo, most used first. */
+  colors: { hex: string; share: number }[];
+  /** False while covers are still being drawn. */
+  done: boolean;
+}
+
+export interface HtmlPlan {
+  pages: { file: string; status: 'change' | 'same' | 'skipped'; kept: string[]; reason?: string }[];
+  /** Files in the upload that are not pages. */
+  others: number;
+  /** Existing asset files that ours would replace. */
+  clashes: string[];
+  warnings: string[];
+}
+
+export interface Requests {
+  files: { in: { files: Files }; out: void };
+  preview: { in: { config: Draft }; out: Preview | undefined };
+  all: { in: { config: Draft }; out: { files: Files; warnings: string[] } };
+  pack: { in: { config: Draft }; out: Uint8Array };
+  size: { in: { data: Uint8Array }; out: { width: number; height: number } };
+  loadSite: { in: { files: { name: string; data: Uint8Array }[] }; out: { pages: number; others: number } };
+  planSite: { in: { config: Draft; replace: boolean }; out: HtmlPlan };
+  packSite: { in: { config: Draft; replace: boolean; overwrite: boolean }; out: Uint8Array };
+  exportProject: { in: { config: Draft }; out: Uint8Array };
+  importProject: { in: { name: string; data: Uint8Array }; out: { config: Draft; files: Files } };
+}
+export type Kind = keyof Requests;
+export type Message = { id: number; kind: Kind; payload: any };
+export type Reply = { id: number; partial?: boolean; result?: any; error?: string };

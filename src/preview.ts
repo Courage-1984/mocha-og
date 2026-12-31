@@ -2,7 +2,7 @@ import type { Config } from './config/schema.js';
 import type { Palette } from './palette/index.js';
 import { shades } from './palette/color.js';
 import { pageUrl } from './meta/urls.js';
-import { cardPath } from './social/index.js';
+import { cardPath } from './social/sizes.js';
 import { escapeHtml as e } from './util.js';
 
 export function previewHtml(config: Config, palette: Palette, files: string[], warnings: string[]): string {

@@ -1,0 +1,18 @@
+{
+  "site": {
+    "name": "mocha-og",
+    "url": "https://courage-1984.github.io/mocha-og/",
+    "description": "Make favicons, share images, logos and meta tags from one logo. Free, and nothing leaves your browser."
+  },
+  "logo": "./logo.svg",
+  "colors": { "theme": "#7a3f22", "accent": "#d9a066", "background": "#fff6ea", "text": "#2a1810" },
+  "social": { "style": "split", "banners": false },
+  "output": ".assets",
+  "pages": [
+    {
+      "path": "/",
+      "title": "One logo in, every icon and share image out",
+      "description": "Make favicons, share images, logos and meta tags from one logo. Free, and nothing leaves your browser."
+    }
+  ]
+}

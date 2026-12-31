@@ -1,9 +1,8 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { parse, formatHex, type Oklab } from 'culori';
 import type { Config } from '../config/schema.js';
 import { logoPixels, type Logo } from '../logo.js';
-import { MochaError, type Report } from '../util.js';
+import { platform } from '../platform/index.js';
+import { MochaError, toText, type Report } from '../util.js';
 import { chroma, contrast, readableOn, shades, toHex, toOklab } from './color.js';
 
 export interface Palette {
@@ -18,7 +17,7 @@ export interface Swatch {
 }
 
 /** Average colour of the fullest cells in a coarse colour grid. */
-function commonColors(px: Buffer): string[] {
+function commonColors(px: Uint8Array): string[] {
   const cells = new Map<number, [number, number, number, number]>();
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3]! < 200) continue;
@@ -39,7 +38,7 @@ export async function extractColors(logo: Pick<Logo, 'source' | 'color'>): Promi
     const color = /^(none|transparent|currentcolor|inherit|url)$/i.test(m[1]!) ? undefined : parse(m[1]!);
     if (color) found.add(formatHex(color));
   }
-  const px = await logoPixels(logo.color);
+  const px = logoPixels(logo.color);
   // Shapes with no fill are black. A raster logo declares nothing, so read its pixels.
   if (logo.source) found.add('#000000');
   else for (const hex of commonColors(px)) found.add(hex);
@@ -134,8 +133,8 @@ export async function resolvePalette(config: Config, logo: Logo, report: Report)
   let imported: Swatch[] = [];
   if (config.palette) {
     const isUrl = /^https?:\/\//.test(config.palette);
-    const file = resolve(config.root, config.palette);
-    const text = isUrl ? config.palette : await readFile(file, 'utf8').catch(() => { throw new MochaError(`Palette not found: ${file}`); });
+    const file = platform().resolve(config.root, config.palette);
+    const text = isUrl ? config.palette : await platform().readFile(file).then(toText, () => { throw new MochaError(`Palette not found: ${file}`); });
     imported = parsePalette(text);
   }
   const role = (key: keyof Palette) =>

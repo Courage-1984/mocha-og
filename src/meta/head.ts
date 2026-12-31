@@ -1,7 +1,7 @@
 import type { Config, Page } from '../config/schema.js';
 import { isVectorLogo } from '../logo.js';
 import type { Palette } from '../palette/index.js';
-import { CARD } from '../social/index.js';
+import { CARD } from '../social/sizes.js';
 import { escapeHtml, type Report } from '../util.js';
 import { buildGraph, validateGraph } from './jsonld.js';
 import { cardUrl, pageUrl } from './urls.js';

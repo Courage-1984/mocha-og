@@ -1,5 +1,5 @@
 import type { Config, Page } from '../config/schema.js';
-import { cardPath } from '../social/index.js';
+import { cardPath } from '../social/sizes.js';
 
 /** Folder the site lives in: "/" or, for example, "/repo/". */
 export const basePath = (config: Config) => new URL(config.site.url).pathname;

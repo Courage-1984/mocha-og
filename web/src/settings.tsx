@@ -1,0 +1,226 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { contrast } from '../../src/palette/color.js';
+import type { Section } from './checks.js';
+import type { Draft, Files, Preview } from './protocol.js';
+import { Choice, Drop, Field, Picture, Toggle } from './ui.js';
+
+export interface SettingsProps {
+  config: Draft;
+  files: Files;
+  preview?: Preview;
+  focus?: { section: Section; at: number };
+  /** Change the config at a path such as "site.name". */
+  set(path: string, value: unknown): void;
+  /** Store a file and point a config path at it. */
+  attach(path: string, folder: string, file: { name: string; data: Uint8Array }): void;
+  undoable(message: string, change: () => void): void;
+  fail(message: string): void;
+}
+const PICTURES = '.svg,.png,.webp,.jpg,.jpeg';
+export const logoSpec = (config: Draft) => (typeof config.logo === 'string' ? { src: config.logo } : (config.logo ?? {}));
+const at = (path: string) => path.replace(/^\.\//, '');
+
+function Group({ id, title, open, focus, children }: { id: Section; title: string; open?: boolean; focus?: SettingsProps['focus']; children: ComponentChildren }) {
+  const box = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (focus?.section !== id || !box.current) return;
+    box.current.open = true;
+    box.current.querySelector('summary')!.focus();
+    box.current.scrollIntoView({ block: 'start' });
+  }, [focus]);
+  return (
+    <details class="group" ref={box} open={open}>
+      <summary><h2>{title}</h2></summary>
+      <div class="body">{children}</div>
+    </details>
+  );
+}
+
+function LogoSlot({ slot, label, p }: { slot: 'src' | 'black' | 'white' | 'dark'; label: string; p: SettingsProps }) {
+  const path = logoSpec(p.config)[slot];
+  const data = path ? p.files[at(path)] : undefined;
+  return (
+    <div class="slot">
+      <Drop class={slot === 'src' ? 'main' : `small on-${slot}`} label={path ? `Change ${label}` : `Add ${label}`} accept={PICTURES} onError={p.fail} onFiles={([f]) => p.attach(`logo.${slot}`, 'logo', f!)}>
+        {data && <Picture data={data} name={path!} alt={label} />}
+      </Drop>
+      {path && slot !== 'src' && <button type="button" class="quiet" onClick={() => p.undoable(`Removed ${label}.`, () => p.set(`logo.${slot}`, ''))}>Remove {label}</button>}
+    </div>
+  );
+}
+
+function Colour({ name, label, p }: { name: 'theme' | 'accent' | 'background' | 'text'; label: string; p: SettingsProps }) {
+  const own: string = p.config.colors?.[name] ?? '';
+  const shown = p.preview?.palette[name] ?? '#888888';
+  return (
+    <div class="colour">
+      <input type="color" aria-label={`${label} colour picker`} value={/^#[0-9a-f]{6}$/i.test(own) ? own : shown} onInput={(e) => p.set(`colors.${name}`, e.currentTarget.value)} />
+      <Field label={label} value={own} placeholder={shown} onChange={(v) => p.set(`colors.${name}`, v)} />
+    </div>
+  );
+}
+
+const TYPES: [string, string][] = [['website', 'Page'], ['article', 'Article'], ['product', 'Product'], ['service', 'Service']];
+
+function PageForm({ index, p }: { index: number; p: SettingsProps }) {
+  const page = p.config.pages[index];
+  const count = p.config.pages.length;
+  const set = (key: string, value: unknown) => p.set(`pages.${index}.${key}`, value);
+  const move = (to: number) => {
+    const pages = [...p.config.pages];
+    pages.splice(to, 0, ...pages.splice(index, 1));
+    p.set('pages', pages);
+  };
+  const text = (key: string, label: string, extra: object = {}) => <Field label={label} value={page[key]} onChange={(v) => set(key, v)} {...extra} />;
+  const sold = page.type === 'product' || page.type === 'service';
+  const faq: { question: string; answer: string }[] = page.faq ?? [];
+  return (
+    <details class="page">
+      <summary>{page.title || 'Untitled page'} <code>{page.path || '/'}</code></summary>
+      <div class="body">
+        {text('path', 'Address on the site', { placeholder: '/about', hint: 'The part after your domain, starting with /' })}
+        {text('title', 'Title', { max: 60 })}
+        {text('description', 'Description', { area: true, max: 160 })}
+        <Choice label="Kind of page" value={page.type ?? 'website'} options={TYPES} onChange={(v) => set('type', v)} />
+        {page.type === 'article' && <>
+          {text('author', 'Author')}
+          <div class="pair">{text('datePublished', 'Published', { type: 'date' })}{text('dateModified', 'Updated', { type: 'date' })}</div>
+        </>}
+        {sold && <>
+          <div class="pair">
+            <Field label="Price" type="number" value={page.price} onChange={(v) => set('price', v === '' ? '' : Number(v))} />
+            {text('currency', 'Currency', { placeholder: 'ZAR' })}
+          </div>
+          {text('cta', 'Button text', { placeholder: 'Get a quote' })}
+        </>}
+        {page.type && page.type !== 'website' && text('tag', 'Label above the title', { placeholder: 'New' })}
+        <Drop class="small" label={page.image ? 'Change picture on the card' : 'Add a picture to the card'} accept=".png,.webp,.jpg,.jpeg" onError={p.fail} onFiles={([f]) => p.attach(`pages.${index}.image`, 'images', f!)}>
+          {page.image && <Picture data={p.files[at(page.image)]} name={page.image} alt="Picture on the card" />}
+        </Drop>
+        {page.image && <button type="button" class="quiet" onClick={() => p.undoable('Removed the picture.', () => set('image', ''))}>Remove picture</button>}
+        <fieldset class="faq">
+          <legend>Questions and answers</legend>
+          {faq.map((f, i) => (
+            <div key={i}>
+              <Field label={`Question ${i + 1}`} value={f.question} onChange={(v) => set(`faq.${i}.question`, v)} />
+              <Field label={`Answer ${i + 1}`} area value={f.answer} onChange={(v) => set(`faq.${i}.answer`, v)} />
+              <button type="button" class="quiet" onClick={() => p.undoable('Removed the question.', () => set('faq', faq.filter((_, k) => k !== i)))}>Remove question {i + 1}</button>
+            </div>
+          ))}
+          <button type="button" onClick={() => set('faq', [...faq, { question: '', answer: '' }])}>Add a question</button>
+        </fieldset>
+        <div class="row">
+          <button type="button" disabled={index === 0} onClick={() => move(index - 1)}>Move up</button>
+          <button type="button" disabled={index === count - 1} onClick={() => move(index + 1)}>Move down</button>
+          <button type="button" class="quiet" onClick={() => p.undoable(`Removed ${page.title || 'the page'}.`, () => p.set('pages', p.config.pages.filter((_: unknown, k: number) => k !== index)))}>Remove page</button>
+        </div>
+      </div>
+    </details>
+  );
+}
+
+export function Settings(p: SettingsProps) {
+  const { config, preview, set, fail } = p;
+  const { site = {}, organization: org = {}, social = {} } = config;
+  const [link, setLink] = useState('');
+  const palette = preview?.palette;
+  const ratio = palette ? contrast(palette.text, palette.background) : 0;
+  const text = (path: string, label: string, extra: object = {}) => {
+    const value = path.split('.').reduce<any>((o, k) => o?.[k], config);
+    return <Field label={label} value={value} onChange={(v) => set(path, v)} {...extra} />;
+  };
+  const isLink = /^https?:/.test(config.palette ?? '');
+  return (
+    <section class="settings" aria-label="Settings">
+      <Group id="logo" title="Logo" open focus={p.focus}>
+        <LogoSlot slot="src" label="logo" p={p} />
+        <p class="hint">SVG works best. PNG, WebP and JPEG are fine from 512 pixels. Leave out the background if you can.</p>
+        <details class="more">
+          <summary>Versions for special cases</summary>
+          <p class="hint">These are made for you. Add your own if you have better ones.</p>
+          <LogoSlot slot="black" label="black version" p={p} />
+          <LogoSlot slot="white" label="white version" p={p} />
+          <LogoSlot slot="dark" label="version for dark browser tabs" p={p} />
+        </details>
+      </Group>
+      <Group id="site" title="Site" open focus={p.focus}>
+        {text('site.name', 'Name')}
+        {text('site.url', 'Web address', { type: 'url', placeholder: 'https://example.com', hint: 'Include the folder if the site lives in one, as on GitHub Pages.' })}
+        {text('site.description', 'What the site is about', { area: true })}
+        <div class="pair">
+          {text('site.locale', 'Language and country', { placeholder: 'en_US' })}
+          {text('site.twitter', 'X (Twitter) handle', { placeholder: '@name' })}
+        </div>
+      </Group>
+      <Group id="colours" title="Colours" open focus={p.focus}>
+        {preview && preview.colors.length > 0 && (
+          <div class="found">
+            <p>Found in your logo. Pick one as the main colour:</p>
+            <div class="row">
+              {preview.colors.slice(0, 6).map(({ hex }) => <button key={hex} type="button" class="swatch" aria-label={`Use ${hex} as main colour`} title={hex} style={{ backgroundColor: hex }} onClick={() => set('colors.theme', hex)} />)}
+            </div>
+          </div>
+        )}
+        <div class="pair">
+          <Colour name="theme" label="Main" p={p} />
+          <Colour name="accent" label="Accent" p={p} />
+          <Colour name="background" label="Background" p={p} />
+          <Colour name="text" label="Text" p={p} />
+        </div>
+        <p class="hint">Leave a box empty to have the colour picked for you.</p>
+        {palette && <p class={ratio < 4.5 ? 'hint bad' : 'hint'}>Text on background: {ratio.toFixed(1)} to 1. {ratio < 4.5 ? 'That is hard to read; aim for 4.5 or more.' : 'Easy to read.'}</p>}
+        <details class="more">
+          <summary>Bring in a palette</summary>
+          <form class="inline" onSubmit={(e) => { e.preventDefault(); set('palette', link.trim()); }}>
+            <Field label="Coolors link" value={link} placeholder="https://coolors.co/264653-2a9d8f" onChange={setLink} />
+            <button>Use link</button>
+          </form>
+          <Drop class="small" label="Or add a token file (JSON, including Figma variables)" accept=".json" onError={fail} onFiles={([f]) => p.attach('palette', 'palette', f!)} />
+          {config.palette && <p class="hint">Using {isLink ? 'your Coolors link' : config.palette}. <button type="button" class="quiet" onClick={() => p.undoable('Removed the palette.', () => { set('palette', ''); setLink(''); })}>Remove palette</button></p>}
+        </details>
+      </Group>
+      <Group id="cards" title="Share images" focus={p.focus}>
+        <Choice label="Style" value={social.style ?? 'clean'} options={[['clean', 'Clean'], ['bold', 'Bold'], ['split', 'Split']]} onChange={(v) => set('social.style', v)} />
+        {text('social.tagline', 'Line on the profile covers', { placeholder: site.description || 'Same as the site description' })}
+        <Toggle label="Square share images too" checked={social.square ?? true} onChange={(v) => set('social.square', v)} />
+        <Toggle label="Profile covers and avatar" checked={social.banners ?? true} onChange={(v) => set('social.banners', v)} />
+      </Group>
+      <Group id="pages" title={`Pages (${config.pages?.length ?? 0})`} focus={p.focus}>
+        <p class="hint">Each page gets its own share image and tags.</p>
+        {(config.pages ?? []).map((_: unknown, i: number) => <PageForm key={i} index={i} p={p} />)}
+        <button type="button" onClick={() => set('pages', [...(config.pages ?? []), { path: `/page-${(config.pages?.length ?? 0) + 1}`, title: 'New page', description: '', type: 'website' }])}>Add a page</button>
+      </Group>
+      <Group id="icons" title="Icons" focus={p.focus}>
+        <Choice label="Which sizes" value={config.icons?.preset ?? 'lean'} options={[['lean', 'What browsers use today'], ['full', 'Every size, old devices too']]} onChange={(v) => set('icons.preset', v)} />
+        <p class="hint">To swap in a hand-made icon, open All files and choose Replace.</p>
+      </Group>
+      <Group id="organisation" title="Organisation" focus={p.focus}>
+        <p class="hint">Search engines read this. It is added to every page and is visible to anyone, so only enter public details.</p>
+        <div class="field">
+          <label for="org-type">Kind</label>
+          <select id="org-type" value={org.type ?? 'Organization'} onChange={(e) => set('organization.type', e.currentTarget.value)}>
+            {[['Organization', 'Organisation'], ['LocalBusiness', 'Local business'], ['ProfessionalService', 'Professional service'], ['Store', 'Shop'], ['Restaurant', 'Restaurant']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </div>
+        {text('organization.legalName', 'Legal name')}
+        <div class="pair">{text('organization.email', 'Public email', { type: 'email' })}{text('organization.telephone', 'Public phone number', { type: 'tel' })}</div>
+        {text('organization.address.streetAddress', 'Street')}
+        <div class="pair">
+          {text('organization.address.addressLocality', 'City')}
+          {text('organization.address.addressRegion', 'Province or state')}
+          {text('organization.address.postalCode', 'Postal code')}
+          {text('organization.address.addressCountry', 'Country code', { placeholder: 'ZA' })}
+        </div>
+        <Field area label="Profile links, one per line" value={(org.sameAs ?? []).join('\n')} onChange={(v) => set('organization.sameAs', v ? v.split('\n') : '')} />
+      </Group>
+      <Group id="advanced" title="Advanced" focus={p.focus}>
+        {text('publicPath', 'Folder the files are served from', { placeholder: 'Taken from the web address' })}
+        <Drop class="small" label="Add a font for other scripts (Hebrew, Arabic, Japanese and so on)" accept=".ttf,.otf,.woff,.woff2" onError={fail} onFiles={([f]) => p.attach(`social.fallbackFonts.${social.fallbackFonts?.length ?? 0}`, 'fonts', f!)} />
+        {(social.fallbackFonts ?? []).map((f: string, i: number) => (
+          <p class="hint" key={f}>{f.split('/').pop()} <button type="button" class="quiet" onClick={() => p.undoable('Removed the font.', () => set('social.fallbackFonts', social.fallbackFonts.filter((_: string, k: number) => k !== i)))}>Remove</button></p>
+        ))}
+      </Group>
+    </section>
+  );
+}

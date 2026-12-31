@@ -1,18 +1,21 @@
 /** Pack PNG images into an ICO container. */
-export function encodeIco(images: { size: number; png: Buffer }[]): Buffer {
-  const header = Buffer.alloc(6 + images.length * 16);
-  header.writeUInt16LE(1, 2);
-  header.writeUInt16LE(images.length, 4);
-  let offset = header.length;
+export function encodeIco(images: { size: number; png: Uint8Array }[]): Uint8Array {
+  const header = 6 + images.length * 16;
+  const out = new Uint8Array(images.reduce((sum, { png }) => sum + png.length, header));
+  const view = new DataView(out.buffer);
+  view.setUint16(2, 1, true);
+  view.setUint16(4, images.length, true);
+  let offset = header;
   images.forEach(({ size, png }, i) => {
     const at = 6 + i * 16;
-    header.writeUInt8(size >= 256 ? 0 : size, at);
-    header.writeUInt8(size >= 256 ? 0 : size, at + 1);
-    header.writeUInt16LE(1, at + 4); // colour planes
-    header.writeUInt16LE(32, at + 6); // bits per pixel
-    header.writeUInt32LE(png.length, at + 8);
-    header.writeUInt32LE(offset, at + 12);
+    view.setUint8(at, size >= 256 ? 0 : size);
+    view.setUint8(at + 1, size >= 256 ? 0 : size);
+    view.setUint16(at + 4, 1, true); // colour planes
+    view.setUint16(at + 6, 32, true); // bits per pixel
+    view.setUint32(at + 8, png.length, true);
+    view.setUint32(at + 12, offset, true);
+    out.set(png, offset);
     offset += png.length;
   });
-  return Buffer.concat([header, ...images.map((i) => i.png)]);
+  return out;
 }

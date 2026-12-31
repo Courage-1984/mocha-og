@@ -1,0 +1,25 @@
+import { pageKey } from '../config/key.js';
+import type { Page } from '../config/schema.js';
+
+export const CARD = { width: 1200, height: 630 };
+export const SQUARE = { width: 1200, height: 1200 };
+
+/** Cover sizes, with the part that stays visible after cropping. */
+export const BANNERS: Record<string, { width: number; height: number; safe: { width: number; height: number } }> = {
+  'linkedin-personal': { width: 1584, height: 396, safe: { width: 900, height: 340 } },
+  'linkedin-company': { width: 4200, height: 700, safe: { width: 2600, height: 560 } },
+  // Twice the 851x315 display size. Phones crop the sides.
+  facebook: { width: 1702, height: 630, safe: { width: 1200, height: 560 } },
+  x: { width: 1500, height: 500, safe: { width: 1200, height: 340 } },
+  // YouTube documents 1235x338 at 2048 wide, which is this at 2560.
+  youtube: { width: 2560, height: 1440, safe: { width: 1544, height: 423 } },
+  'google-business': { width: 1024, height: 576, safe: { width: 820, height: 460 } },
+};
+
+/** "/blog/hello" -> "blog/hello", "/" -> "index". */
+export function pageSlug(path: string): string {
+  const parts = pageKey(path).split('/').filter(Boolean);
+  const clean = parts.map((p) => p.replace(/\.html?$/, '').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || '-');
+  return clean.join('/') || 'index';
+}
+export const cardPath = (page: Page) => `og/${pageSlug(page.path)}.png`;

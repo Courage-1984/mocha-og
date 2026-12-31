@@ -1,5 +1,5 @@
-import { Resvg } from '@resvg/resvg-js';
-import sharp from 'sharp';
+import { resize, unpremultiply } from './pixels.js';
+import { platform, type Pixels } from './platform/index.js';
 import { dataUri, MochaError } from './util.js';
 
 export interface Svg {
@@ -38,7 +38,7 @@ export function parseSvg(input: string): Svg {
 }
 
 /** Wrap a PNG so it can be used like an SVG logo. */
-export const pngAsSvg = (png: Buffer, width: number, height: number): Svg => ({
+export const pngAsSvg = (png: Uint8Array, width: number, height: number): Svg => ({
   attrs: '',
   inner: `<image href="${dataUri(png)}" width="${width}" height="${height}"/>`,
   box: [0, 0, width, height],
@@ -77,23 +77,31 @@ export function mono(svg: Svg, color: string): Svg {
   };
 }
 
-export const rasterize = (svg: string, width?: number): Buffer =>
-  new Resvg(svg, {
-    // Loading system fonts takes over half a second, so only do it when there is text to draw.
-    font: { loadSystemFonts: /<text\b/.test(svg) },
-    ...(width && { fitTo: { mode: 'width', value: width } }),
-  })
-    .render()
-    .asPng();
+export const rasterize = async (svg: string): Promise<Uint8Array> => platform().render(svg).png();
 
-/** Draw a logo at an exact size. Bitmaps are drawn large and scaled down, as resvg shrinks them roughly. */
-export async function draw(svg: Svg, options: ComposeOptions): Promise<Buffer> {
+/** Bitmaps are drawn large and scaled down, as resvg shrinks them roughly. */
+function oversized(svg: Svg, options: ComposeOptions): string | undefined {
   const { width, height = width, scale = 1 } = options;
   const shown = Math.min((width * scale) / svg.box[2], (height * scale) / svg.box[3]);
-  if (!svg.inner.includes('<image') || shown >= 1) return rasterize(compose(svg, options));
+  if (!svg.inner.includes('<image') || shown >= 1) return undefined;
   const factor = Math.min(1 / shown, 4096 / Math.max(width, height));
-  const big = compose(svg, { ...options, width: Math.round(width * factor), height: Math.round(height * factor) });
-  return sharp(rasterize(big)).resize(width, height, { fit: 'fill' }).png().toBuffer();
+  return compose(svg, { ...options, width: Math.round(width * factor), height: Math.round(height * factor) });
 }
 
-export const optimizePng = (png: Buffer): Promise<Buffer> => sharp(png).png({ compressionLevel: 9 }).toBuffer();
+const drawn = new WeakMap<Svg, Map<string, Pixels>>();
+
+/** Straight RGBA pixels of a logo at an exact size. Kept, as builds ask for the same ones often. */
+export function drawPixels(svg: Svg, options: ComposeOptions): Pixels {
+  const { width, height = width } = options;
+  const known = drawn.get(svg) ?? new Map<string, Pixels>();
+  drawn.set(svg, known);
+  const key = JSON.stringify(options);
+  const pixels = known.get(key) ?? unpremultiply(resize(platform().render(oversized(svg, options) ?? compose(svg, options)), width, height));
+  if (width * height <= 512 * 512) known.set(key, pixels);
+  return pixels;
+}
+
+/** Draw a logo at an exact size as PNG. */
+export async function draw(svg: Svg, options: ComposeOptions): Promise<Uint8Array> {
+  return oversized(svg, options) ? platform().encode(drawPixels(svg, options)) : rasterize(compose(svg, options));
+}
