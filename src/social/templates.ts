@@ -1,99 +1,136 @@
 import { h, img, type CardContext, type CardTemplate, type Child, type Element } from './types.js';
 
+const PAD = 72;
 const domain = (url: string) => new URL(url).host.replace(/^www\./, '');
+const oneLine = (maxWidth: number) => ({ display: 'block', lineClamp: 1, maxWidth, wordBreak: 'break-all' });
 
-/** Shared frame: logo and site name on top, content in the middle, details below. */
-function frame({ width, height, colors, logo, site }: CardContext, body: Child[], footer: Child[], side?: Element): Element {
-  const pad = 72;
-  return h(
+interface Layout {
+  tag?: string;
+  /** Height of the bottom row. */
+  footerHeight: number;
+  footer: (width: number) => Child[];
+}
+
+/** Shared frame: site name on top, title in the middle, details below, picture or logo panel beside it. */
+async function card(ctx: CardContext, { tag, footer, footerHeight }: Layout): Promise<Element> {
+  const { width, height, colors, site, page, image, style } = ctx;
+  const tall = height >= width;
+  const panel = image || style === 'split' ? Math.round((tall ? height : width) * 0.38) : 0;
+  const room = width - (tall ? 0 : panel) - PAD * 2;
+  const showLogo = style !== 'split' || Boolean(image);
+
+  // The title comes first: it only leaves the description more lines while it still fits itself.
+  const small = tall ? 30 : 24;
+  const free = height - (tall ? panel : 0) - PAD * 2 - 72 - footerHeight - 40 - (tag ? 72 : 0);
+  const fitTitle = (lines: number, quiet: boolean) =>
+    ctx.fit(page.title, {
+      width: room,
+      sizes: tall ? [96, 80, 68, 56, 48, 40] : [76, 66, 56, 48, 40],
+      maxLines: tall ? 5 : 4,
+      maxHeight: free - (page.description ? lines * small * 1.4 + 24 : 0),
+      bold: true,
+      quiet,
+    });
+  let title = await fitTitle(panel || tall ? 3 : 2, true);
+  if (title.cut) title = await fitTitle(1, false);
+  const description = page.description
+    ? await ctx.fit(page.description, {
+        width: room,
+        sizes: tall ? [40, 34, 30] : [32, 28, 24],
+        maxLines: tall || panel ? 4 : 3,
+        preferLines: tall && !panel ? 3 : 2,
+        maxHeight: free - title.height - 24,
+      })
+    : undefined;
+
+  const content = h(
     'div',
-    { width, height, backgroundColor: colors.background, color: colors.text },
+    { flex: 1, flexDirection: 'column', justifyContent: 'space-between', padding: PAD },
     h(
       'div',
-      { flex: 1, flexDirection: 'column', justifyContent: 'space-between', padding: pad },
-      h('div', { alignItems: 'center' }, img(logo, 72, 72), h('div', { marginLeft: 20, fontSize: 32, fontWeight: 700 }, site.name)),
-      h('div', { flexDirection: 'column' }, ...body),
-      h('div', { alignItems: 'center', fontSize: 26, color: colors.muted }, ...footer),
+      { alignItems: 'center', height: 72 },
+      showLogo && img(await ctx.logoAt(72), 72, 72, { [ctx.rtl ? 'marginLeft' : 'marginRight']: 20 }),
+      h('div', { ...oneLine(room - 92), fontSize: 32, fontWeight: 700 }, site.name),
     ),
-    side,
-    h('div', { position: 'absolute', left: 0, bottom: 0, width, height: 12, backgroundColor: colors.theme }),
+    h(
+      'div',
+      { flexDirection: 'column' },
+      tag && h('div', { alignSelf: 'flex-start', marginBottom: 24, padding: '8px 20px', borderRadius: 999, fontSize: 24, fontWeight: 700, backgroundColor: colors.theme, color: colors.onTheme }, h('div', oneLine(room - 40), tag)),
+      h('div', title.style, page.title),
+      description && h('div', { ...description.style, marginTop: 24, color: colors.muted }, page.description),
+    ),
+    h('div', { alignItems: 'center', height: footerHeight, fontSize: 26, color: colors.muted }, ...footer(room)),
+  );
+  const box = tall ? { width, height: panel } : { width: panel, height };
+  const mark = Math.round(Math.min(box.width, box.height) * 0.62);
+  const side = panel
+    ? image
+      ? img(image, box.width, box.height, { objectFit: 'cover' })
+      : h('div', { ...box, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.theme }, img(await ctx.logoAt(mark, 'theme'), mark, mark))
+    : undefined;
+  return h(
+    'div',
+    { width, height, flexDirection: tall ? 'column' : 'row', backgroundColor: colors.background, color: colors.text },
+    tall && side,
+    content,
+    !tall && side,
+    style === 'clean' && h('div', { position: 'absolute', left: 0, bottom: 0, width, height: 12, backgroundColor: colors.theme }),
   );
 }
 
-async function heading(ctx: CardContext, width: number): Promise<Child[]> {
-  const tall = ctx.height >= ctx.width;
-  const { page } = ctx;
-  return [
-    h('div', await ctx.fit(page.title, { width, sizes: tall ? [96, 80, 68, 56] : [76, 66, 56, 48], maxLines: tall ? 5 : 3, bold: true }), page.title),
-    page.description
-      ? h(
-          'div',
-          { ...(await ctx.fit(page.description, { width, sizes: tall ? [40, 34] : [32, 28], maxLines: tall ? 5 : 2 })), marginTop: 24, color: ctx.colors.muted },
-          page.description,
-        )
-      : undefined,
-  ];
-}
+const brand: CardTemplate = (ctx) =>
+  card(ctx, { footerHeight: 36, footer: (width) => [h('div', oneLine(width), domain(ctx.site.url))] });
 
-const pill = (ctx: CardContext, text: string) =>
-  h('div', { alignSelf: 'flex-start', marginBottom: 24, padding: '8px 20px', borderRadius: 999, fontSize: 24, fontWeight: 700, backgroundColor: ctx.colors.theme, color: ctx.colors.onTheme }, text);
-
-const brand: CardTemplate = async (ctx) =>
-  frame(ctx, await heading(ctx, ctx.width - 144), [domain(ctx.site.url)].map((t) => h('div', {}, t)));
-
-const article: CardTemplate = async (ctx) => {
+const article: CardTemplate = (ctx) => {
   const { page, site } = ctx;
   const date = page.datePublished
-    ? new Intl.DateTimeFormat(site.locale.replace('_', '-'), { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(page.datePublished))
+    ? new Intl.DateTimeFormat(site.locale.replace('_', '-'), { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(page.datePublished.slice(0, 10)))
     : undefined;
   const details = [page.author, date].filter(Boolean).join('  ·  ') || domain(site.url);
-  return frame(ctx, [page.tag ? pill(ctx, page.tag) : undefined, ...(await heading(ctx, ctx.width - 144))], [h('div', {}, details)]);
+  return card(ctx, { tag: page.tag, footerHeight: 36, footer: (width) => [h('div', oneLine(width), details)] });
 };
 
-const product: CardTemplate = async (ctx) => {
-  const { page, site, image, colors } = ctx;
-  const tall = ctx.height >= ctx.width;
-  const side = image && !tall ? Math.round(ctx.width * 0.38) : 0;
+const product: CardTemplate = (ctx) => {
+  const { page, site, colors } = ctx;
   const price =
     page.price !== undefined && page.currency
       ? new Intl.NumberFormat(site.locale.replace('_', '-'), { style: 'currency', currency: page.currency, trailingZeroDisplay: 'stripIfInteger' } as Intl.NumberFormatOptions).format(page.price)
       : undefined;
-  return frame(
-    ctx,
-    [page.tag ? pill(ctx, page.tag) : undefined, ...(await heading(ctx, ctx.width - side - 144))],
-    [
-      price ? h('div', { fontSize: 44, fontWeight: 700, color: colors.text, marginRight: 28 }, price) : undefined,
+  return card(ctx, {
+    tag: page.tag,
+    footerHeight: price || page.cta ? 64 : 36,
+    footer: (width) => [
+      price && h('div', { flexShrink: 0, fontSize: 44, fontWeight: 700, color: colors.text, [ctx.rtl ? 'marginLeft' : 'marginRight']: 28 }, price),
       page.cta
-        ? h('div', { padding: '14px 28px', borderRadius: 12, fontWeight: 700, backgroundColor: colors.theme, color: colors.onTheme }, page.cta)
-        : h('div', {}, domain(site.url)),
+        ? h('div', { padding: '14px 28px', borderRadius: 12, fontWeight: 700, backgroundColor: colors.theme, color: colors.onTheme }, h('div', oneLine(price ? width * 0.55 : width - 56), page.cta))
+        : h('div', oneLine(price ? width * 0.55 : width), domain(site.url)),
     ],
-    side ? img(image!, side, ctx.height, { objectFit: 'cover' }) : undefined,
-  );
+  });
 };
 
 export const builtins: Record<string, CardTemplate> = { brand, article, product };
 
 /** Wide cover with everything inside the area each platform keeps visible. */
 export async function banner(ctx: CardContext, safe: { width: number; height: number }, tagline: string): Promise<Element> {
-  const { width, height, colors, logo, site } = ctx;
+  const { width, height, colors, site } = ctx;
   const size = Math.round(Math.min(safe.height * 0.6, safe.width * 0.2));
   const gap = Math.round(size * 0.25);
   const room = safe.width - size - gap;
   const px = (n: number) => Math.round(size * n);
-  const name = await ctx.fit(site.name, { width: room, sizes: [px(0.5), px(0.4), px(0.3)], maxLines: 1, bold: true });
-  const line = tagline ? await ctx.fit(tagline, { width: room, sizes: [px(0.2), px(0.17), px(0.14)], maxLines: 2 }) : undefined;
+  const name = await ctx.fit(site.name, { width: room, sizes: [0.5, 0.4, 0.3, 0.22].map(px), maxLines: 2, preferLines: 1, bold: true });
+  const line = tagline ? await ctx.fit(tagline, { width: room, sizes: [0.2, 0.17, 0.14].map(px), maxLines: 3, preferLines: 2 }) : undefined;
   // The measured width is a limit. Dropping it lets the group centre itself.
   const shrink = (style: Record<string, unknown>) => ({ ...style, width: undefined, maxWidth: room });
   return h(
     'div',
     { width, height, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, color: colors.text },
-    img(logo, size, size),
+    img(await ctx.logoAt(size), size, size),
     h(
       'div',
-      { flexDirection: 'column', marginLeft: gap },
-      h('div', shrink(name), site.name),
-      line && h('div', { ...shrink(line), marginTop: px(0.06), color: colors.muted }, tagline),
+      { flexDirection: 'column', [ctx.rtl ? 'marginRight' : 'marginLeft']: gap },
+      h('div', shrink(name.style), site.name),
+      line && h('div', { ...shrink(line.style), marginTop: px(0.06), color: colors.muted }, tagline),
     ),
-    h('div', { position: 'absolute', left: 0, bottom: 0, width, height: Math.max(6, Math.round(height * 0.015)), backgroundColor: colors.theme }),
+    ctx.style !== 'bold' && h('div', { position: 'absolute', left: 0, bottom: 0, width, height: Math.max(6, Math.round(height * 0.015)), backgroundColor: colors.theme }),
   );
 }

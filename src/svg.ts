@@ -1,6 +1,6 @@
 import { Resvg } from '@resvg/resvg-js';
 import sharp from 'sharp';
-import { MochaError } from './util.js';
+import { dataUri, MochaError } from './util.js';
 
 export interface Svg {
   /** Attributes to keep on the nested element, such as fill="none" and namespaces. */
@@ -9,23 +9,40 @@ export interface Svg {
   box: [x: number, y: number, width: number, height: number];
 }
 
-export function parseSvg(source: string): Svg {
+const UNITS: Record<string, number> = { '': 1, px: 1, pt: 4 / 3, pc: 16, mm: 96 / 25.4, cm: 96 / 2.54, in: 96 };
+const toPx = (value = '') => {
+  const m = /^\s*([\d.]+)\s*(px|pt|pc|mm|cm|in)?\s*$/i.exec(value);
+  return m ? Number(m[1]) * UNITS[m[2]?.toLowerCase() ?? '']! : NaN;
+};
+
+export function parseSvg(input: string): Svg {
+  let source = input.replace(/<!--[\s\S]*?-->/g, '');
+  // Older Illustrator files name their namespaces through entities.
+  for (const [, name, value] of source.matchAll(/<!ENTITY\s+([\w.-]+)\s+"([^"<&]*)"\s*>/g)) source = source.replaceAll(`&${name};`, value!);
   const open = /<svg\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i.exec(source);
   const end = source.lastIndexOf('</svg>');
   if (!open || end < 0) throw new MochaError('The logo is not an SVG document.');
   const raw = open[1]!;
   const attr = (name: string) => new RegExp(`(?:^|\\s)${name}\\s*=\\s*(["'])(.*?)\\1`, 's').exec(raw)?.[2];
-  let box = attr('viewBox')?.trim().split(/[\s,]+/).map(Number);
-  if (!box) box = [0, 0, parseFloat(attr('width') ?? ''), parseFloat(attr('height') ?? '')];
+  const box = attr('viewBox')?.trim().split(/[\s,]+/).map(Number) ?? [0, 0, toPx(attr('width')), toPx(attr('height'))];
   if (box.length !== 4 || !box.every(Number.isFinite) || box[2]! <= 0 || box[3]! <= 0) {
-    throw new MochaError('The logo SVG needs a viewBox, or a width and height.');
+    throw new MochaError('The logo SVG needs a viewBox, or a width and height in fixed units.');
   }
-  const attrs = raw
+  let attrs = raw
     .replace(/(^|\s)(width|height|viewBox|x|y|preserveAspectRatio)\s*=\s*("[^"]*"|'[^']*')/g, '')
     .replace(/\/\s*$/, '')
     .trim();
-  return { attrs, inner: source.slice(open.index + open[0].length, end), box: box as Svg['box'] };
+  const inner = source.slice(open.index + open[0].length, end);
+  if (/\bxlink:/.test(inner) && !/xmlns:xlink/.test(source)) attrs += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
+  return { attrs, inner, box: box as Svg['box'] };
 }
+
+/** Wrap a PNG so it can be used like an SVG logo. */
+export const pngAsSvg = (png: Buffer, width: number, height: number): Svg => ({
+  attrs: '',
+  inner: `<image href="${dataUri(png)}" width="${width}" height="${height}"/>`,
+  box: [0, 0, width, height],
+});
 
 export interface ComposeOptions {
   width: number;
@@ -68,5 +85,15 @@ export const rasterize = (svg: string, width?: number): Buffer =>
   })
     .render()
     .asPng();
+
+/** Draw a logo at an exact size. Bitmaps are drawn large and scaled down, as resvg shrinks them roughly. */
+export async function draw(svg: Svg, options: ComposeOptions): Promise<Buffer> {
+  const { width, height = width, scale = 1 } = options;
+  const shown = Math.min((width * scale) / svg.box[2], (height * scale) / svg.box[3]);
+  if (!svg.inner.includes('<image') || shown >= 1) return rasterize(compose(svg, options));
+  const factor = Math.min(1 / shown, 4096 / Math.max(width, height));
+  const big = compose(svg, { ...options, width: Math.round(width * factor), height: Math.round(height * factor) });
+  return sharp(rasterize(big)).resize(width, height, { fit: 'fill' }).png().toBuffer();
+}
 
 export const optimizePng = (png: Buffer): Promise<Buffer> => sharp(png).png({ compressionLevel: 9 }).toBuffer();

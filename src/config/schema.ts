@@ -1,8 +1,17 @@
+import { parse } from 'culori';
 import { z } from 'zod';
 import type { CardTemplate } from '../social/types.js';
 
-const color = z.string().min(1);
-const isoDate = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'must be an ISO 8601 date');
+const color = z.string().refine((s) => (parse(s)?.alpha ?? (parse(s) ? 1 : 0)) === 1, 'must be a solid CSS colour, such as #0ea5e9');
+
+/** A real calendar date in ISO 8601 form, with or without a time. */
+export function isIsoDate(value: string): boolean {
+  const day = /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}.*)?$/.exec(value)?.[1];
+  if (!day || Number.isNaN(Date.parse(value))) return false;
+  // Date.parse rolls 31 February over to March.
+  return new Date(`${day}T00:00:00Z`).toISOString().startsWith(day);
+}
+const isoDate = z.string().refine(isIsoDate, 'must be a real ISO 8601 date, such as 2026-01-31');
 const httpUrl = z.string().refine((s) => /^https?:\/\//.test(s) && URL.canParse(s), 'must be an http(s) URL');
 
 export const pageSchema = z.strictObject({
@@ -38,7 +47,14 @@ export const configSchema = z.strictObject({
   }),
   logo: z.union([
     z.string(),
-    z.strictObject({ src: z.string(), black: z.string().optional(), white: z.string().optional() }),
+    z.strictObject({
+      /** SVG is best. PNG, WebP and JPEG work, without the SVG outputs. */
+      src: z.string(),
+      black: z.string().optional(),
+      white: z.string().optional(),
+      /** Shown by favicon.svg in dark browser tabs. */
+      dark: z.string().optional(),
+    }),
   ]),
   /** Design-token JSON, Figma variables JSON, or a Coolors URL. */
   palette: z.string().optional(),
@@ -75,11 +91,17 @@ export const configSchema = z.strictObject({
     .prefault({}),
   social: z
     .strictObject({
+      /** Look of the built-in cards. */
+      style: z.enum(['clean', 'bold', 'split']).default('clean'),
       square: z.boolean().default(true),
       banners: z.boolean().default(true),
       tagline: z.string().optional(),
-      /** TTF, OTF or WOFF files (not WOFF2). */
+      /** TTF, OTF, WOFF or WOFF2 files. */
       fonts: z.strictObject({ regular: z.string(), bold: z.string() }).optional(),
+      /** Fonts for characters the main font lacks, such as Hebrew or Japanese. */
+      fallbackFonts: z.array(z.string()).default([]),
+      /** Folder of emoji SVGs named by code point. Found by itself when @twemoji/svg is installed. */
+      emoji: z.string().optional(),
       /** A function, or the path of an .html file rendered with Playwright. */
       templates: z
         .record(
@@ -93,8 +115,8 @@ export const configSchema = z.strictObject({
   pages: z.union([z.string(), z.array(pageSchema)]).default([]),
   /** Folder of built HTML to discover more pages in. */
   scan: z.string().optional(),
-  /** URL prefix under which the generated public files are served. */
-  publicPath: z.string().startsWith('/').default('/'),
+  /** URL prefix under which the generated public files are served. Defaults to the folder in site.url. */
+  publicPath: z.string().startsWith('/').optional(),
   output: z.string().default('mocha-og-output'),
 });
 
@@ -102,4 +124,4 @@ export type UserConfig = z.input<typeof configSchema>;
 export type ParsedConfig = z.output<typeof configSchema>;
 export type Page = z.output<typeof pageSchema>;
 /** Config with pages loaded and the folder that relative paths start from. */
-export type Config = Omit<ParsedConfig, 'pages'> & { pages: Page[]; root: string };
+export type Config = Omit<ParsedConfig, 'pages'> & { pages: Page[]; publicPath: string; root: string };

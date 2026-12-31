@@ -64,7 +64,18 @@ async function main() {
     },
   });
   const [command, target] = positionals;
-  const warn = (list: string[]) => list.forEach((w) => console.warn(`warning: ${w}`));
+  /** Print a warning shared by many pages once. */
+  const warn = (list: string[]) => {
+    const groups = new Map<string, string[]>();
+    for (const w of list) {
+      const [, where, message] = /^(\/\S*|\S+\.html?): (.*)$/s.exec(w) ?? [undefined, '', w];
+      groups.set(message!, [...(groups.get(message!) ?? []), ...(where ? [where] : [])]);
+    }
+    for (const [message, where] of groups) {
+      const more = where.length > 3 ? ` and ${where.length - 3} more` : '';
+      console.warn(`warning: ${where.length ? `${where.slice(0, 3).join(', ')}${more}: ` : ''}${message}`);
+    }
+  };
   const load = async () => {
     const config = await loadConfig(values.config);
     return values.scan ? { ...config, scan: resolve(values.scan) } : config;

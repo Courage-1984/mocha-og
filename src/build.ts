@@ -1,8 +1,9 @@
 import { join, resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { pageKey } from './config/load.js';
-import type { Config } from './config/schema.js';
-import { copyAssets, injectHead, scanHtml, writeHtml, type ScannedPage } from './html/index.js';
+import type { Config, Page } from './config/schema.js';
+import { basePath, pageUrl } from './meta/urls.js';
+import { copyAssets, injectHead, ownCanonical, scanHtml, writeHtml, type ScannedPage } from './html/index.js';
 import { buildIcons } from './icons/index.js';
 import { loadLogo } from './logo.js';
 import { buildHead, validatePage } from './meta/head.js';
@@ -15,7 +16,7 @@ import { MochaError, Report } from './util.js';
 /** Add pages found in built HTML to the ones listed in the config. */
 async function withScanned(config: Config, dir: string, report: Report): Promise<{ config: Config; scanned: ScannedPage[] }> {
   const scanned = await scanHtml(dir, config, report);
-  const extra = scanned.map((s) => s.page).filter((p) => !config.pages.includes(p));
+  const extra = [...new Set(scanned.map((s) => s.page))].filter((p) => !config.pages.includes(p));
   return { config: { ...config, pages: [...config.pages, ...extra] }, scanned };
 }
 
@@ -44,6 +45,12 @@ export async function build(input: Config, report = new Report()): Promise<Build
   return { dir: out.dir, files: out.files, palette, warnings: report.warnings };
 }
 
+/** Where the assets go inside a built site, which is itself served from the site's folder. */
+function publicFolder(config: Config): string {
+  const base = basePath(config);
+  return config.publicPath.startsWith(base) ? config.publicPath.slice(base.length) : config.publicPath;
+}
+
 export interface InjectOptions {
   dryRun?: boolean;
   replace?: boolean;
@@ -52,10 +59,23 @@ export interface InjectOptions {
 
 export async function inject(input: Config, dir: string, options: InjectOptions = {}) {
   const report = new Report();
-  const { config, scanned } = await withScanned({ ...input, scan: undefined }, dir, report);
+  const found = await withScanned({ ...input, scan: undefined }, dir, report);
+  let { config, scanned } = found;
   if (!scanned.length) throw new MochaError(`No pages to change in ${dir}.`);
   for (const page of input.pages) {
     if (!scanned.some((s) => pageKey(s.page.path) === pageKey(page.path))) report.warn(`${page.path} is in the config but has no HTML file in ${dir}.`);
+  }
+  if (!options.replace) {
+    // A canonical we leave in place must also be the URL in our own tags.
+    const swaps = new Map<Page, Page>();
+    for (const { file, page } of scanned) {
+      const href = ownCanonical(await readFile(join(dir, file), 'utf8'));
+      const url = pageUrl(config, page);
+      if (href && URL.canParse(href, url) && !swaps.has(page)) swaps.set(page, { ...page, canonical: new URL(href, url).href });
+    }
+    const swap = (page: Page) => swaps.get(page) ?? page;
+    config = { ...config, pages: config.pages.map(swap) };
+    scanned = scanned.map((s) => ({ ...s, page: swap(s.page) }));
   }
   const palette = await resolvePalette(config, await loadLogo(config, new Report()), new Report());
 
@@ -77,7 +97,7 @@ export async function inject(input: Config, dir: string, options: InjectOptions 
   if (!options.dryRun) {
     const result = await build(config, report);
     const files = result.files.filter((f) => f.startsWith('public/')).map((f) => f.slice('public/'.length));
-    copied = await copyAssets(join(result.dir, 'public'), files, join(dir, config.publicPath), options.force ?? false, report);
+    copied = await copyAssets(join(result.dir, 'public'), files, join(dir, publicFolder(config)), options.force ?? false, report);
     for (const { file, html } of edits) await writeHtml(join(dir, file), html);
   }
   return { changed: edits.map((e) => e.file), copied, warnings: report.warnings };

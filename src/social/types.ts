@@ -7,12 +7,18 @@ export interface Element {
   props: Record<string, unknown>;
 }
 export type Child = Element | string | false | undefined;
+export type CardStyle = ParsedConfig['social']['style'];
 
 export interface FitOptions {
   width: number;
   /** Font sizes to try, largest first. */
   sizes: number[];
   maxLines: number;
+  /** Shrink to this many lines before using more. */
+  preferLines?: number;
+  maxHeight?: number;
+  /** Do not warn when the text has to be cut. */
+  quiet?: boolean;
   bold?: boolean;
 }
 
@@ -24,10 +30,15 @@ export interface CardContext {
   colors: Palette & { muted: string; onTheme: string };
   /** PNG data URI of the logo variant that is readable on the background. */
   logo: string;
+  /** Logo drawn at an exact pixel size, which is sharper than scaling `logo`. */
+  logoAt(size: number, on?: 'background' | 'theme'): Promise<string>;
   /** PNG data URI of page.image. */
   image?: string;
-  /** Style for text that has been shrunk to fit its box. */
-  fit(text: string, options: FitOptions): Promise<Record<string, unknown>>;
+  style: CardStyle;
+  /** True when site.locale is written right to left. */
+  rtl: boolean;
+  /** Find the largest size at which text fits. Spread `style` on the element that holds it. */
+  fit(text: string, options: FitOptions): Promise<{ style: Record<string, unknown>; height: number; cut: boolean }>;
 }
 
 /** Return an element tree for Satori, or a string of HTML for Playwright. */

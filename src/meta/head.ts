@@ -1,4 +1,5 @@
 import type { Config, Page } from '../config/schema.js';
+import { isVectorLogo } from '../logo.js';
 import type { Palette } from '../palette/index.js';
 import { CARD } from '../social/index.js';
 import { escapeHtml, type Report } from '../util.js';
@@ -28,12 +29,14 @@ export function buildHead(config: Config, page: Page, palette: Palette): HeadTag
   link('canonical', url);
 
   link('icon', `${publicPath}favicon.ico`, ' sizes="32x32"');
-  link('icon', `${publicPath}favicon.svg`, ' type="image/svg+xml"');
+  const vector = isVectorLogo(config);
+  if (vector) link('icon', `${publicPath}favicon.svg`, ' type="image/svg+xml"');
+  else link('icon', `${publicPath}icon-192.png`, ' type="image/png" sizes="192x192"');
   link('apple-touch-icon', `${publicPath}apple-touch-icon.png`);
   link('manifest', `${publicPath}site.webmanifest`);
   meta('name', 'theme-color', palette.theme);
   if (config.icons.preset === 'full') {
-    link('mask-icon', `${publicPath}safari-pinned-tab.svg`, ` color="${palette.theme}"`);
+    if (vector) link('mask-icon', `${publicPath}safari-pinned-tab.svg`, ` color="${palette.theme}"`);
     meta('name', 'msapplication-config', `${publicPath}browserconfig.xml`);
     meta('name', 'msapplication-TileColor', palette.background);
   }

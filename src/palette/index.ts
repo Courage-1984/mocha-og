@@ -17,6 +17,21 @@ export interface Swatch {
   hex: string;
 }
 
+/** Average colour of the fullest cells in a coarse colour grid. */
+function commonColors(px: Buffer): string[] {
+  const cells = new Map<number, [number, number, number, number]>();
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3]! < 200) continue;
+    const key = ((px[i]! >> 5) << 6) | ((px[i + 1]! >> 5) << 3) | (px[i + 2]! >> 5);
+    const cell = cells.get(key) ?? [0, 0, 0, 0];
+    cells.set(key, [cell[0] + px[i]!, cell[1] + px[i + 1]!, cell[2] + px[i + 2]!, cell[3] + 1]);
+  }
+  return [...cells.values()]
+    .sort((a, b) => b[3] - a[3])
+    .slice(0, 8)
+    .map(([r, g, b, n]) => formatHex({ mode: 'rgb', r: r / n / 255, g: g / n / 255, b: b / n / 255 }));
+}
+
 /** Colours declared in the SVG, ordered by how much of the picture they cover. */
 export async function extractColors(logo: Pick<Logo, 'source' | 'color'>): Promise<{ hex: string; share: number }[]> {
   const found = new Set<string>();
@@ -24,9 +39,11 @@ export async function extractColors(logo: Pick<Logo, 'source' | 'color'>): Promi
     const color = /^(none|transparent|currentcolor|inherit|url)$/i.test(m[1]!) ? undefined : parse(m[1]!);
     if (color) found.add(formatHex(color));
   }
-  if (!found.size) found.add('#000000');
-  const candidates = [...found].map((hex) => ({ hex, lab: toOklab(hex), count: 0 }));
   const px = await logoPixels(logo.color);
+  // Shapes with no fill are black. A raster logo declares nothing, so read its pixels.
+  if (logo.source) found.add('#000000');
+  else for (const hex of commonColors(px)) found.add(hex);
+  const candidates = [...found].map((hex) => ({ hex, lab: toOklab(hex), count: 0 }));
   let total = 0;
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3]! < 128) continue;
@@ -35,14 +52,14 @@ export async function extractColors(logo: Pick<Logo, 'source' | 'color'>): Promi
     candidates.reduce((best, c) => (distance(c.lab) < distance(best.lab) ? c : best)).count++;
     total++;
   }
-  return candidates.map(({ hex, count }) => ({ hex, share: count / total })).sort((a, b) => b.share - a.share);
+  return candidates.map(({ hex, count }) => ({ hex, share: count / total })).filter((c) => c.share > 0).sort((a, b) => b.share - a.share);
 }
 
 /** Read swatches from a Coolors URL, or from design-token, Figma variable or plain JSON. */
 export function parsePalette(input: string): Swatch[] {
   if (/^https?:\/\//.test(input)) {
     const url = new URL(input);
-    const list = url.pathname.split('/').pop() ?? '';
+    const list = url.pathname.split('/').filter(Boolean).pop() ?? '';
     if (!/(^|\.)coolors\.co$/.test(url.hostname) || !/^[0-9a-f]{6}(-[0-9a-f]{6})*$/i.test(list)) {
       throw new MochaError('Only Coolors palette URLs work, such as https://coolors.co/264653-2a9d8f.');
     }
@@ -55,6 +72,7 @@ export function parsePalette(input: string): Swatch[] {
     throw new MochaError(`The palette is not valid JSON: ${(e as Error).message}`);
   }
   const swatches: Swatch[] = [];
+  const figma = (root as { meta?: { variables?: Record<string, { valuesByMode?: object }> } } | null)?.meta?.variables;
   const lookup = (ref: string) =>
     ref.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), root);
   const toColor = (value: unknown, depth = 0): string | undefined => {
@@ -72,9 +90,19 @@ export function parsePalette(input: string): Swatch[] {
     if (['r', 'g', 'b'].every((k) => typeof v[k] === 'number')) {
       return formatHex({ mode: 'rgb', r: v.r as number, g: v.g as number, b: v.b as number });
     }
-    if (v.colorSpace === 'srgb' && Array.isArray(v.components)) {
-      const [r, g, b] = v.components as number[];
-      return formatHex({ mode: 'rgb', r: r!, g: g!, b: b! });
+    if (v.type === 'VARIABLE_ALIAS') {
+      const target = figma?.[String(v.id)]?.valuesByMode;
+      return target && toColor(Object.values(target)[0], depth + 1);
+    }
+    if (typeof v.colorSpace === 'string' && Array.isArray(v.components)) {
+      const [a, b, c] = v.components.map((n) => (n === 'none' ? 0 : Number(n)));
+      const css = /^(hsl|hwb)$/.test(v.colorSpace)
+        ? `${v.colorSpace}(${a} ${b}% ${c}%)`
+        : /^(ok)?(lab|lch)$/.test(v.colorSpace)
+          ? `${v.colorSpace}(${a} ${b} ${c})`
+          : `color(${v.colorSpace} ${a} ${b} ${c})`;
+      const color = parse(css);
+      return color && formatHex(color);
     }
     return undefined;
   };
@@ -114,11 +142,11 @@ export async function resolvePalette(config: Config, logo: Logo, report: Report)
     config.colors[key] ? toHex(config.colors[key]!) : imported.find((s) => ROLES[key].test(s.name))?.hex;
 
   const extracted = await extractColors(logo);
-  const pool = imported.length ? imported.map((s) => s.hex) : extracted.filter((c) => c.share > 0.02).map((c) => c.hex);
+  const pool = imported.length ? imported.map((s) => s.hex) : extracted.filter((c) => c.share > 0.02).map((c) => c.hex).filter((hex) => hex !== logo.backdrop);
   const vivid = pool.filter((hex) => chroma(hex) > 0.04);
   const theme = role('theme') ?? vivid[0] ?? pool[0] ?? '#000000';
   const accent = role('accent') ?? vivid.find((hex) => hex !== theme) ?? theme;
-  const background = role('background') ?? (contrast(theme, '#0a0a0a') > contrast(theme, '#ffffff') ? '#0a0a0a' : '#ffffff');
+  const background = role('background') ?? logo.backdrop ?? (contrast(theme, '#0a0a0a') > contrast(theme, '#ffffff') ? '#0a0a0a' : '#ffffff');
   const text = role('text') ?? readableOn(background);
   const palette = { theme, accent, background, text };
 
@@ -128,7 +156,8 @@ export async function resolvePalette(config: Config, logo: Logo, report: Report)
   };
   check('text', text, 4.5);
   check('theme', theme, 3);
-  check('accent', accent, 3);
+  // Only a chosen accent is worth a warning. Built-in cards never put it on the background.
+  if (role('accent')) check('accent', accent, 3);
   return palette;
 }
 

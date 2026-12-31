@@ -38,8 +38,10 @@ export async function resolveConfig(input: unknown, root: string): Promise<Confi
     if (seen.has(pageKey(path))) throw new MochaError(`Page "${path}" is listed twice.`);
     seen.add(pageKey(path));
   }
-  const publicPath = parsed.publicPath.endsWith('/') ? parsed.publicPath : `${parsed.publicPath}/`;
-  return { ...parsed, publicPath, pages, root };
+  const folder = (path: string) => (path.endsWith('/') ? path : `${path}/`);
+  const url = new URL(parsed.site.url);
+  const site = { ...parsed.site, url: url.origin + folder(url.pathname) };
+  return { ...parsed, site, publicPath: folder(parsed.publicPath ?? url.pathname), pages, root };
 }
 
 export async function loadConfig(file?: string, cwd = process.cwd()): Promise<Config> {

@@ -1,3 +1,4 @@
+import { pageKey } from '../config/load.js';
 import type { Config, Page } from '../config/schema.js';
 import type { Report } from '../util.js';
 import { absolute, cardUrl, pageUrl } from './urls.js';
@@ -9,7 +10,7 @@ const clean = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o
 /** One connected @graph per page. */
 export function buildGraph(config: Config, page: Page): { '@context': string; '@graph': Node[] } {
   const { site, organization: org } = config;
-  const base = new URL('/', site.url).href;
+  const base = site.url;
   const url = pageUrl(config, page);
   const ref = (id: string) => ({ '@id': id });
   const orgId = `${base}#organization`;
@@ -30,7 +31,7 @@ export function buildGraph(config: Config, page: Page): { '@context': string; '@
     clean({ '@type': 'WebSite', '@id': siteId, name: site.name, url: base, description: site.description, inLanguage: language, publisher: ref(orgId) }),
   ];
 
-  const parts = new URL(url).pathname.split('/').filter(Boolean);
+  const parts = pageKey(page.path).split('/').filter(Boolean);
   const crumbs = `${url}#breadcrumb`;
   nodes.push(
     clean({
@@ -45,8 +46,8 @@ export function buildGraph(config: Config, page: Page): { '@context': string; '@
     // Only link to parent pages that are known to exist.
     const trail = [{ name: site.name, item: base }];
     for (let i = 1; i < parts.length; i++) {
-      const prefix = parts.slice(0, i).join('/');
-      const parent = config.pages.find((p) => new URL(pageUrl(config, p)).pathname.split('/').filter(Boolean).join('/') === prefix);
+      const prefix = `/${parts.slice(0, i).join('/')}`;
+      const parent = config.pages.find((p) => pageKey(p.path) === prefix);
       if (parent) trail.push({ name: parent.title, item: pageUrl(config, parent) });
     }
     trail.push({ name: page.title, item: url });
