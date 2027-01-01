@@ -35,10 +35,10 @@ studio(() => {
     await page.getByAltText('Share image for Home').waitFor();
     expect(await page.evaluate('window.ran')).toBeUndefined();
     await page.getByLabel('Web address').fill('nope');
-    await page.getByText('Url: must be an http(s) URL').waitFor();
+    await page.getByText('Web address: must be an http(s) URL').waitFor();
     expect(await page.getByRole('button', { name: 'Download everything' }).isDisabled()).toBe(true);
     await page.getByLabel('Web address').fill('https://ok.example');
-    await page.getByText('Url: must be an http(s) URL').waitFor({ state: 'detached' });
+    await page.getByText('Web address: must be an http(s) URL').waitFor({ state: 'detached' });
     await menu();
     const importer = page.getByLabel('Import project');
     await importer.setInputFiles(file('x.zip', 'not a zip'));

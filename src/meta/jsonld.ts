@@ -17,6 +17,7 @@ export function buildGraph(config: Config, page: Page): { '@context': string; '@
   const siteId = `${base}#website`;
   const image = cardUrl(config, page);
   const language = site.locale.replace('_', '-');
+  const pageLanguage = page.locale?.replace('_', '-') ?? language;
 
   const nodes: Node[] = [
     clean({
@@ -36,7 +37,7 @@ export function buildGraph(config: Config, page: Page): { '@context': string; '@
   nodes.push(
     clean({
       '@type': 'WebPage', '@id': `${url}#webpage`, url, name: page.title, description: page.description,
-      isPartOf: ref(siteId), inLanguage: language, primaryImageOfPage: { '@type': 'ImageObject', url: image },
+      isPartOf: ref(siteId), inLanguage: pageLanguage, primaryImageOfPage: { '@type': 'ImageObject', url: image },
       datePublished: page.datePublished, dateModified: page.dateModified,
       breadcrumb: parts.length ? ref(crumbs) : undefined,
     }),

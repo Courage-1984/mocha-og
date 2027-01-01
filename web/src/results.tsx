@@ -31,6 +31,7 @@ export function Previews({ config, preview, page, setPage }: { config: Draft; pr
   const pages: Draft[] = config.pages ?? [];
   const current = pages[Math.min(page, pages.length - 1)];
   const site = config.site;
+  const shareTitle = current?.shareTitle || current?.title;
   const host = URL.canParse(site.url) ? new URL(site.url).host : site.url;
   const vector = files['public/favicon.svg'];
   const icon = (dark: boolean) => vector ? <Picture data={pinnedOnce(vector, dark)} name="favicon.svg" alt="" /> : <Picture data={files['public/icon-192.png']} name="icon.png" alt="" />;
@@ -46,11 +47,11 @@ export function Previews({ config, preview, page, setPage }: { config: Draft; pr
           <div class="shares">
             <figure class="post">
               <Picture data={card} name="card.png" alt={`Share image for ${current.title}`} />
-              <div><small>{host}</small><b>{current.title}</b><p>{current.description}</p></div>
+              <div><small>{host}</small><b>{shareTitle}</b><p>{current.shareDescription || current.description}</p></div>
               <figcaption>Large card, as on LinkedIn, Facebook and Slack</figcaption>
             </figure>
             <figure class="chat">
-              <div class="bubble"><Picture data={card} name="card.png" alt="" /><b>{cut(current.title, 65)}</b><small>{host}</small></div>
+              <div class="bubble"><Picture data={card} name="card.png" alt="" /><b>{cut(shareTitle, 65)}</b><small>{host}</small></div>
               <figcaption>Chat, as on WhatsApp and iMessage</figcaption>
             </figure>
           </div>

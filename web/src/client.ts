@@ -1,13 +1,27 @@
 import { toPixels } from './decode.js';
 import type { Files, Kind, Message, Reply, Requests } from './protocol.js';
 
-const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 const waiting = new Map<number, { resolve(v: any): void; reject(e: Error): void; partial?: (v: any) => void }>();
 let next = 1;
 
 const pageCanvas = (width: number, height: number) => Object.assign(document.createElement('canvas'), { width, height });
 
-worker.onmessage = ({ data }: MessageEvent<Reply & { decode?: number; blob: Blob }>) => {
+let worker: Worker | undefined;
+function start(): Worker {
+  const next = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  next.onmessage = (message) => receive(next, message);
+  next.onerror = () => stop(next);
+  return next;
+}
+/** Give up on a broken worker. The next request starts a new one. */
+function stop(broken: Worker) {
+  broken.terminate();
+  if (worker === broken) worker = undefined;
+  for (const call of waiting.values()) call.reject(new Error('The drawing engine stopped. Change anything to try again, or reload the page; your project is saved.'));
+  waiting.clear();
+}
+
+function receive(worker: Worker, { data }: MessageEvent<Reply & { decode?: number; blob: Blob }>) {
   if (data.decode) {
     const decoded = data.decode;
     toPixels(data.blob, pageCanvas).then((pixels) => worker.postMessage({ decoded, pixels }), (e: Error) => worker.postMessage({ decoded, error: e.message }));
@@ -19,17 +33,18 @@ worker.onmessage = ({ data }: MessageEvent<Reply & { decode?: number; blob: Blob
   waiting.delete(data.id);
   if (data.error === undefined) call.resolve(data.result);
   else call.reject(new Error(data.error));
-};
-worker.onerror = () => {
-  for (const call of waiting.values()) call.reject(new Error('The drawing engine stopped. Reload the page; your project is saved.'));
-  waiting.clear();
-};
+  if (data.broken) stop(worker);
+}
 
 export function call<K extends Kind>(kind: K, payload: Requests[K]['in'], partial?: (v: Requests[K]['out']) => void): Promise<Requests[K]['out']> {
+  const fresh = !worker;
+  const target = (worker ??= start());
+  // A new worker knows nothing yet, so give it the open project first.
+  if (fresh && sent && kind !== 'files') void call('files', { files: sent }).catch(() => undefined);
   const id = next++;
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject, partial });
-    worker.postMessage({ id, kind, payload } satisfies Message);
+    target.postMessage({ id, kind, payload } satisfies Message);
   });
 }
 
@@ -38,5 +53,5 @@ let sent: Files | undefined;
 export function syncFiles(files: Files) {
   if (files === sent) return;
   sent = files;
-  void call('files', { files });
+  void call('files', { files }).catch(() => undefined);
 }

@@ -6,7 +6,7 @@ import markUrl from '../logo.svg?url';
 import { toCheck, toErrors, type Check, type Section } from './checks.js';
 import { call, syncFiles } from './client.js';
 import { Fixer } from './fixer.js';
-import { blankProject, deleteProject, lastId, listProjects, rememberId, saveProject, tidy, type Project } from './projects.js';
+import { blankProject, deleteProject, isBlank, lastId, listProjects, ready, rememberId, saveProject, type Project } from './projects.js';
 import type { Draft, Preview } from './protocol.js';
 import { AllFiles, Checks, Code, Previews } from './results.js';
 import { logoSpec, Settings } from './settings.js';
@@ -31,6 +31,8 @@ function withPath(object: any, path: string[], value: unknown): any {
   copy[key as never] = withPath(object?.[key] ?? (/^\d+$/.test(rest[0] ?? '') ? [] : {}), rest, value) as never;
   return copy;
 }
+
+const valueAt = (object: any, path: string[]) => path.reduce((o, key) => o?.[key], object);
 
 const fileName = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'project';
 
@@ -59,18 +61,19 @@ function App() {
   live.current = project;
 
   useEffect(() => {
-    listProjects().catch(() => { setSaved(false); return [] as Project[]; }).then((list) => {
+    listProjects().catch(() => { setSaved(false); return [] as Project[]; }).then((all) => {
+      const list = all.filter((p) => !isBlank(p));
       setProjects(list);
       setProject(list.find((p) => p.id === lastId()) ?? list[0] ?? blankProject());
     });
   }, []);
 
-  const config = useMemo(() => tidy(project?.config) ?? {}, [project?.config]);
+  const config = useMemo(() => ready(project?.config), [project?.config]);
   const hasLogo = Boolean(logoSpec(project?.config ?? {}).src);
 
   // Save a moment after the last change, and at once when the page is hidden.
   useEffect(() => {
-    if (!project) return;
+    if (!project || isBlank(project)) return;
     rememberId(project.id);
     const save = () => saveProject(usedFiles(project)).then(() => setSaved(true), () => setSaved(false));
     const timer = setTimeout(save, 400);
@@ -113,17 +116,22 @@ function App() {
     const config = steps[0] === 'logo' ? { ...p.config, logo: logoSpec(p.config) } : p.config;
     return { ...p, config: withPath(config, steps, name), files: { ...p.files, [name]: file.data } };
   });
-  const undoable = (text: string, action: () => void) => {
-    const before = live.current!;
-    action();
-    setToast({ text, undo: () => setProject(before) });
+  /** Take something out of the config. Undo puts back just that, and only in the project it came from. */
+  const remove = (text: string, path: string | string[], index?: number) => {
+    const { id, config } = live.current!;
+    const steps = Array.isArray(path) ? path : path.split('.');
+    const old = valueAt(config, steps);
+    const put = (value: (now: any) => unknown) => change((p) => (p.id === id ? { ...p, config: withPath(p.config, steps, value(valueAt(p.config, steps))) } : p));
+    if (index === undefined) put(() => undefined);
+    else put((list: unknown[]) => list.filter((_, i) => i !== index));
+    setToast({ text, undo: () => put((now: unknown[] = []) => (index === undefined ? old : [...now.slice(0, index), old[index], ...now.slice(index)])) });
   };
-  const open = (next: Project) => { setPreview(undefined); setErrors([]); setPage(0); setProject(next); };
+  const open = (next: Project) => { setToast(undefined); setPreview(undefined); setErrors([]); setPage(0); setProject(next); };
   const tryDemo = async () => {
     const data = new Uint8Array(await (await fetch(demoLogo)).arrayBuffer());
     change((p) => ({ ...p, name: 'Example', config: { ...DEMO, logo: { src: 'logo/logo.svg' } }, files: { 'logo/logo.svg': data } }));
   };
-  const remove = async () => {
+  const removeProject = async () => {
     if (!confirm(`Delete the project "${project.name}" from this browser? This cannot be undone.`)) return;
     await deleteProject(project.id).catch(() => undefined);
     const rest = projects.filter((p) => p.id !== project.id);
@@ -151,6 +159,7 @@ function App() {
 
   const checks = [...errors, ...(preview?.warnings ?? []).map(toCheck)];
   const unique = checks.filter((c, i) => checks.findIndex((o) => o.text === c.text) === i);
+  const known = projects.some((p) => p.id === project.id) ? projects : [...projects, project];
   const usable = hasLogo && Boolean(preview) && !errors.length;
   const go = (section: Section) => setFocus({ section, at: Date.now() });
 
@@ -165,13 +174,13 @@ function App() {
         <details class="menu">
           <summary>{project.name}</summary>
           <div>
-            {projects.length > 1 && <div class="field"><label for="project">Open project</label>
-              <select id="project" value={project.id} onChange={(e) => open(projects.find((p) => p.id === e.currentTarget.value)!)}>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
+            {known.length > 1 && <div class="field"><label for="project">Open project</label>
+              <select id="project" value={project.id} onChange={(e) => open(known.find((p) => p.id === e.currentTarget.value)!)}>{known.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
             <div class="field"><label for="project-name">Project name</label><input id="project-name" value={project.name} onInput={(e) => { const name = e.currentTarget.value; change((p) => ({ ...p, name })); }} /></div>
-            <button type="button" onClick={() => open(blankProject())}>New project</button>
+            <button type="button" onClick={() => open(isBlank(project) ? project : blankProject())}>New project</button>
             <button type="button" disabled={busy} onClick={() => void exportProject()}>Export project</button>
             <Drop class="mini" limitMb={150} label="Import project" accept=".zip,.json" onError={fail} onFiles={([f]) => void importProject(f!)} />
-            <button type="button" class="quiet" onClick={() => void remove()}>Delete project</button>
+            <button type="button" class="quiet" onClick={() => void removeProject()}>Delete project</button>
             <p class="hint">{saved ? 'Saved in this browser only. Export a copy to keep it safe or use it with the command line tool.' : 'This browser is not letting the page save. Export your project before you close it.'}</p>
           </div>
         </details>
@@ -180,7 +189,7 @@ function App() {
       {mode === 'html' ? <Fixer config={config} files={project.files} ready={usable} fail={fail} say={say} /> : (
         <main class={hasLogo ? 'studio' : ''}>
           <h1 class="sr">mocha-og studio</h1>
-          {hasLogo && <Settings config={project.config} files={project.files} preview={preview} focus={focus} set={set} attach={attach} undoable={undoable} fail={fail} />}
+          {hasLogo && <Settings config={project.config} files={project.files} preview={preview} focus={focus} set={set} attach={attach} remove={remove} fail={fail} />}
           <section class="results" aria-label="Results">
             {!hasLogo ? (
               <div class="welcome">
@@ -198,7 +207,7 @@ function App() {
                     : !preview ? (errors.length ? null : <p role="status">Drawing previews… The first time takes a few seconds.</p>)
                     : view === 'previews' ? <Previews config={project.config} preview={preview} page={page} setPage={setPage} />
                     : view === 'code' ? <Code config={project.config} preview={preview} page={page} setPage={setPage} say={say} />
-                    : <AllFiles config={project.config} tidyConfig={config} projectFiles={project.files} fail={fail} replace={(name, file) => { attach(['overrides', name], 'overrides', file); say(`${name} is now yours.`); }} restore={(name) => undoable(`${name} is generated again.`, () => change((p) => { const { [name]: _, ...overrides } = p.config.overrides; return { ...p, config: { ...p.config, overrides } }; }))} />}
+                    : <AllFiles config={project.config} tidyConfig={config} projectFiles={project.files} fail={fail} replace={(name, file) => { attach(['overrides', name], 'overrides', file); say(`${name} is now yours.`); }} restore={(name) => remove(`${name} is generated again.`, ['overrides', name])} />}
                 </div>
               </>
             )}

@@ -1,18 +1,35 @@
 import type { Config, Page } from '../config/schema.js';
-import { logoFor, type Logo } from '../logo.js';
+import { logoFor, tileFor, type Logo } from '../logo.js';
 import type { Output } from '../output.js';
 import { contrast, mix, readableOn } from '../palette/color.js';
 import type { Palette } from '../palette/index.js';
 import { shrinkTo } from '../pixels.js';
 import { platform } from '../platform/index.js';
 import { draw } from '../svg.js';
-import { dataUri, escapeHtml, MochaError, toText, type Report } from '../util.js';
-import { BANNERS, CARD, pageSlug, SQUARE } from './sizes.js';
+import { dataUri, escapeHtml, hash, MochaError, toText, type Report } from '../util.js';
+import { BANNERS, CARD, cardPath, pageSlug, SQUARE } from './sizes.js';
 import { isRtl, Renderer } from './render.js';
 import { banner, builtins } from './templates.js';
 import type { CardContext, CardTemplate } from './types.js';
 
 export { BANNERS, CARD, cardPath, pageSlug } from './sizes.js';
+
+/** Raise this when the built-in cards change their look, so that shared links pick up the new ones. */
+const DESIGN = 2;
+
+/** Fingerprint of everything that goes into a page's card. Cheap, as nothing is drawn. */
+export async function cardVersion(config: Config, page: Page, logo: Logo, palette: Palette): Promise<string> {
+  const file = async (path?: string) => path && platform().readFile(platform().resolve(config.root, path)).then(hash, () => 'missing');
+  const { title, shareTitle, description, shareDescription, type, template: name, author, datePublished, tag, price, currency, cta, locale } = page;
+  // Left out: what is not on the card, and the emoji folder, which is a path that differs per computer.
+  const { banners: _, square: __, tagline: ___, emoji: ____, templates, ...look } = config.social;
+  const custom = Object.hasOwn(templates, name ?? '') ? templates[name!] : undefined;
+  return hash(JSON.stringify([
+    DESIGN, title, shareTitle, description, shareDescription, type, name, author, datePublished, tag, price, currency, cta, locale,
+    look, config.site.name, config.site.url, config.site.locale, palette, logo.version,
+    typeof custom === 'function' ? String(custom) : await file(custom), await file(page.image), await file(config.overrides[cardPath(page)]),
+  ]));
+}
 
 async function template(config: Config, page: Page): Promise<CardTemplate> {
   const name = page.template ?? { website: 'brand', article: 'article', product: 'product', service: 'product' }[page.type];
@@ -34,13 +51,16 @@ async function template(config: Config, page: Page): Promise<CardTemplate> {
 export async function buildSocial(config: Config, logo: Logo, palette: Palette, out: Output, report: Report) {
   const renderer = await Renderer.create(config, report);
   const { style } = config.social;
+  const place = async (size: number, on: string) => {
+    const tile = await tileFor(logo, on, palette.background);
+    return dataUri(await draw(await logoFor(logo, on), { width: size, ...(tile && { background: tile, radius: size * 0.22, scale: 0.76 }) }));
+  };
   const scheme = async (colors: Palette, onTheme: string) => {
     const muted = mix(colors.text, colors.background, 0.3);
     return {
       colors: { ...colors, onTheme, muted: contrast(muted, colors.background) < 4.5 ? colors.text : muted },
-      logo: dataUri(await draw(await logoFor(logo, colors.background), { width: 512 })),
-      logoAt: async (size: number, on: 'background' | 'theme' = 'background') =>
-        dataUri(await draw(await logoFor(logo, colors[on]), { width: size })),
+      logo: await place(512, colors.background),
+      logoAt: (size: number, on: 'background' | 'theme' = 'background') => place(size, colors[on]),
     };
   };
   const { background, theme } = palette;
@@ -51,8 +71,8 @@ export async function buildSocial(config: Config, logo: Logo, palette: Palette, 
   const slugs = new Map<string, string>();
 
   const context = (page: Page, size: { width: number; height: number }, label: string, look = own, image?: string): CardContext => ({
-    ...size, ...look, page, site: config.site, image, style, rtl: isRtl(config.site.locale),
-    fit: (value, options) => renderer.fit(value, options, label),
+    ...size, ...look, page, site: config.site, image, style, locale: page.locale ?? config.site.locale, rtl: isRtl(page.locale ?? config.site.locale),
+    fit: (value, options) => renderer.fit(value, options, label, isRtl(page.locale ?? config.site.locale)),
   });
 
   try {
@@ -77,7 +97,7 @@ export async function buildSocial(config: Config, logo: Logo, palette: Palette, 
         const name = `og/${slug}${suffix}.png`;
         await out.emitPng(name, size.width, size.height, async () => {
           if (page.image) image ??= loadImage(page.image);
-          return renderer.render(await card(context(page, size, name, builtIn ? own : normal, await image)), size.width, size.height);
+          return renderer.render(await card(context(page, size, name, builtIn ? own : normal, await image)), size.width, size.height, isRtl(page.locale ?? config.site.locale));
         });
         const png = out.files.get(`public/${name}`);
         if (png && png.length > 600_000) report.warn(`${name} is ${Math.round(png.length / 1024)} KB. Some chat apps skip previews this large.`);
@@ -90,7 +110,7 @@ export async function buildSocial(config: Config, logo: Logo, palette: Palette, 
       for (const [name, { safe, ...size }] of Object.entries(BANNERS)) {
         const file = `social/${name}.png`;
         await out.emitPng(file, size.width, size.height, async () =>
-          renderer.render(await banner(context(page, size, file), safe, tagline), size.width, size.height),
+          renderer.render(await banner(context(page, size, file), safe, tagline), size.width, size.height, isRtl(config.site.locale)),
         );
       }
       // Profile pictures are cropped to a circle.

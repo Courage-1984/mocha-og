@@ -15,7 +15,7 @@ export interface Preview {
 }
 
 export interface HtmlPlan {
-  pages: { file: string; status: 'change' | 'same' | 'skipped'; kept: string[]; reason?: string }[];
+  pages: { file: string; status: 'change' | 'same' | 'skipped'; kept: string[]; iconsOnly?: boolean; reason?: string }[];
   /** Files in the upload that are not pages. */
   others: number;
   /** Existing asset files that ours would replace. */
@@ -37,4 +37,4 @@ export interface Requests {
 }
 export type Kind = keyof Requests;
 export type Message = { id: number; kind: Kind; payload: any };
-export type Reply = { id: number; partial?: boolean; result?: any; error?: string };
+export type Reply = { id: number; partial?: boolean; result?: any; error?: string; /** The engine crashed and cannot be used again. */ broken?: boolean };

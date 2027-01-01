@@ -47,6 +47,41 @@ function groupOf(key: string): string {
 }
 const isIcon = (key: string) => /^(link:(icon|mask-icon|apple-touch-icon)|meta:msapplication-(config|tilecolor|tileimage))$/i.test(key);
 
+/** Tags that count wherever they are. Browsers and apps read these even when a stray element has pushed them out of the head. */
+const ANYWHERE = /^(jsonld|link:(icon|apple-touch-icon|manifest)|meta:.*)$/;
+
+/** Every tag we know on a page, those in the head first. */
+function tagsOf(html: string): { key: string; el: T.Element; inHead: boolean }[] {
+  const all = [...elements(parse(html, { sourceCodeLocationInfo: true }))];
+  const head = all.find((el) => el.tagName === 'head');
+  const inside = new Set(head ? elements(head) : []);
+  return all
+    .map((el) => ({ key: tagKey(el) ?? '', el, inHead: inside.has(el) }))
+    .filter(({ key, inHead }) => key && (inHead || ANYWHERE.test(key)));
+}
+
+/** Files that belong to the site. Leaves out our own output folder and hidden folders, for projects served from their own folder. */
+export const isSiteFile = (file: string, output?: string) =>
+  !(output && file.startsWith(`${output}/`)) && !file.split('/').slice(0, -1).some((part) => part === 'node_modules' || (part.startsWith('.') && part !== '.well-known'));
+
+/** Tells which share images an earlier run put on the site: those our own block points at. They can be replaced safely. */
+export function ourCards(pages: Iterable<string>): (name: string) => boolean {
+  const blocks = [...pages].flatMap((html) => html.match(BLOCK) ?? []).join('\n');
+  return (name) => /(^|\/)og\/.+\.png$/.test(name) && blocks.includes(`/${encodeURI(name.replace(/-square\.png$/, '.png'))}`);
+}
+
+/** "fr" -> "fr_FR". A bare language that matches the site's own keeps the site's country. */
+function localeOf(lang: string, site: string): string | undefined {
+  try {
+    const { language, region } = new Intl.Locale(lang);
+    if (!region && site.startsWith(`${language}_`)) return site;
+    const found = `${language}_${region ?? new Intl.Locale(lang).maximize().region}`;
+    return /^[a-z]{2,3}_[A-Z]{2}$/.test(found) ? found : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Canonical URL written by the site itself, not by an earlier run. */
 export function ownCanonical(html: string): string | undefined {
   const head = headOf(withoutBom(html).replace(BLOCK, ''));
@@ -60,6 +95,10 @@ export const fileToPath = (file: string) => `/${file.replace(/(^|\/)index\.html?
 export interface ScannedPage {
   file: string;
   page: Page;
+  /** An error page or one hidden from search engines. It gets icons, but no share tags or card. */
+  iconsOnly?: boolean;
+  /** Share texts the site wrote itself, which are kept even when other tags are replaced. */
+  own?: string[];
 }
 
 /** Read pages from built HTML, given as file name and text. Pages listed in the config win over what is found. */
@@ -74,34 +113,50 @@ export function scanHtml(html: Map<string, string>, config: Config, report: Repo
     }
     const known = found.find((f) => pageKey(f.page.path) === pageKey(path));
     if (known) {
-      found.push({ file, page: known.page });
+      found.push({ ...known, file });
       continue;
     }
-    const tags = new Map<string, T.Element>();
-    const head = headOf(withoutBom(source));
-    let redirect = false;
-    for (const el of head ? elements(head) : []) {
-      if (el.tagName === 'meta' && attr(el, 'http-equiv')?.toLowerCase() === 'refresh') redirect = true;
-      const key = tagKey(el);
-      if (key && !tags.has(key)) tags.set(key, el);
-    }
-    if (redirect) continue;
-    const content = (key: string) => (tags.has(key) ? attr(tags.get(key)!, 'content')?.trim() : undefined);
-    if (/noindex/i.test(content('meta:robots') ?? '') || /^\/(404|500)$/.test(pageKey(path))) continue;
+    const text = withoutBom(source);
+    const all = [...elements(parse(text))];
+    if (all.some((el) => el.tagName === 'meta' && attr(el, 'http-equiv')?.toLowerCase() === 'refresh')) continue;
+    const first = (list: ReturnType<typeof tagsOf>) => {
+      const tags = new Map<string, T.Element>();
+      for (const { key, el } of list) if (!tags.has(key)) tags.set(key, el);
+      return tags;
+    };
+    const tags = first(tagsOf(text));
+    const read = (from: Map<string, T.Element>, key: string) => (from.has(key) ? attr(from.get(key)!, 'content')?.trim() || undefined : undefined);
+    const content = (key: string) => read(tags, key);
     const title = (tags.has('title') && textOf(tags.get('title')!)) || content('meta:og:title');
     if (!title) {
       report.warn(`${file}: skipped, it has no title.`);
       continue;
     }
+    if (/noindex/i.test(content('meta:robots') ?? '') || /^\/(404|500)$/.test(pageKey(path))) {
+      found.push({ file, page: { path, title, description: '', type: 'website' }, iconsOnly: true });
+      continue;
+    }
+    // Share texts from an earlier run of ours are not the site's own.
+    const before = source.includes(START) ? first(tagsOf(text.replace(BLOCK, ''))) : tags;
+    const own = [...before.keys()].filter((key) => /^meta:(og|twitter):(title|description)$/.test(key) && read(before, key));
+    const suffix = [' | ', ' - ', ' \u2013 ', ' \u2014 ', ' \u00b7 '].map((s) => s + config.site.name).find((s) => title.endsWith(s) && title.length > s.length);
+    const shareTitle = read(before, 'meta:og:title') ?? (suffix && title.slice(0, -suffix.length).trim());
+    const shareDescription = read(before, 'meta:og:description');
+    const description = content('meta:description') ?? content('meta:og:description') ?? '';
+    const lang = attr(all.find((el) => el.tagName === 'html') ?? all[0]!, 'lang');
+    const locale = lang && localeOf(lang, config.site.locale);
     const href = tags.has('link:canonical') ? attr(tags.get('link:canonical')!, 'href') : undefined;
     const canonical = href && URL.canParse(href, config.site.url) ? new URL(href, config.site.url).href : undefined;
     const published = content('meta:article:published_time');
     const modified = content('meta:article:modified_time');
     found.push({
       file,
+      own,
       page: {
-        path, title,
-        description: content('meta:description') ?? content('meta:og:description') ?? '',
+        path, title, description,
+        ...(shareTitle && shareTitle !== title && { shareTitle }),
+        ...(shareDescription && shareDescription !== description && { shareDescription }),
+        ...(locale && locale !== config.site.locale && { locale }),
         type: content('meta:og:type') === 'article' ? 'article' : 'website',
         ...(canonical && { canonical }),
         ...(content('meta:author') && { author: content('meta:author') }),
@@ -130,22 +185,21 @@ function insertionPoint(html: string): number {
 
 /**
  * Put tags before </head>. A second run gives the same result.
- * Tags already on the page are kept and ours left out, unless `replace` is set.
+ * Tags already on the page are kept and ours left out, unless `replace` is set. Those in `own` are always kept.
+ * Tags in the body count as existing, but the body itself is never changed.
  */
-export function injectHead(source: string, tags: HeadTag[], { replace = false } = {}): { html: string; kept: string[] } {
+export function injectHead(source: string, tags: HeadTag[], { replace = false, own = [] }: { replace?: boolean; own?: string[] } = {}): { html: string; kept: string[] } {
   const bom = source.slice(0, source.length - withoutBom(source).length);
   let html = withoutBom(source).replace(BLOCK, '');
   const ours = new Set(tags.map((t) => groupOf(t.key)));
   const kept = new Set<string>();
   const cuts: [number, number][] = [];
-  const head = headOf(html);
-  for (const el of head ? elements(head) : []) {
-    const key = tagKey(el);
+  for (const { key, el, inHead } of tagsOf(html)) {
     const at = el.sourceCodeLocation;
-    if (!key || !at) continue;
+    if (!at) continue;
     const known = ours.has(groupOf(key));
     // Hand-written structured data is never deleted.
-    if (replace && key !== 'jsonld' && (known || (isIcon(key) && ours.has('link:icon')))) cuts.push([at.startOffset, at.endOffset]);
+    if (replace && inHead && key !== 'jsonld' && !own.includes(key) && (known || (isIcon(key) && ours.has('link:icon')))) cuts.push([at.startOffset, at.endOffset]);
     else if (known) kept.add(/^(og|twitter):image$/.test(groupOf(key)) ? `meta:${groupOf(key)}` : key);
   }
   for (const [from, to] of cuts.reverse()) {

@@ -6,7 +6,8 @@ import { loadLogo } from '../../src/logo.js';
 import { extractColors } from '../../src/palette/index.js';
 import { BANNERS, cardPath } from '../../src/social/index.js';
 import { platform } from '../../src/platform/index.js';
-import { decodeHtml, MochaError, Report, toBytes, toText } from '../../src/util.js';
+import { isSiteFile, ourCards } from '../../src/html/index.js';
+import { decodeHtml, hash, MochaError, Report, toBytes, toText } from '../../src/util.js';
 import { cleanPath, decoded, files, ready } from './platform.js';
 import type { Draft, Files, Kind, Message, Preview, Reply, Requests } from './protocol.js';
 import { unzip, zip } from './zip.js';
@@ -18,12 +19,6 @@ const post = (reply: Reply) => postMessage(reply);
 const pause = () => new Promise((done) => setTimeout(done));
 const hashes = new Map<string, string>();
 let latest = 0;
-
-function hash(data: Uint8Array): string {
-  let h = 0x811c9dc5;
-  for (const byte of data) h = Math.imul(h ^ byte, 0x01000193);
-  return `${data.length}:${h >>> 0}`;
-}
 
 /** Drawn previews with the settings that went into them, so only changed ones are drawn again. */
 const cache = new Map<string, { key: string; data: Uint8Array; warnings: string[] }>();
@@ -86,11 +81,11 @@ function siteRoot(names: string[]): string {
   return names.every((n) => n.startsWith(top)) ? top : '';
 }
 
-function pagesOf(): { html: HtmlFiles; bad: string[] } {
+function pagesOf(config: Config): { html: HtmlFiles; bad: string[] } {
   const html: HtmlFiles = new Map();
   const bad: string[] = [];
   for (const [name, data] of [...site].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (!/\.html?$/i.test(name)) continue;
+    if (!/\.html?$/i.test(name) || !isSiteFile(name, cleanPath(config.output))) continue;
     const text = decodeHtml(data);
     if (text === undefined) bad.push(name);
     else html.set(name, text);
@@ -100,9 +95,10 @@ function pagesOf(): { html: HtmlFiles; bad: string[] } {
 
 async function planSite(draft: Draft, replace: boolean) {
   const report = new Report();
-  const { html, bad } = pagesOf();
-  const plan = await planInject(await resolveConfig(draft, ''), html, { replace }, report);
-  return { ...plan, html, bad, report };
+  const config = await resolveConfig(draft, '');
+  const { html, bad } = pagesOf(config);
+  const plan = await planInject(config, html, { replace }, report);
+  return { ...plan, html, bad, report, ours: ourCards(html.values()) };
 }
 
 /** Public files of a build, named as they will sit inside the site. */
@@ -156,19 +152,19 @@ const handlers: { [K in Kind]: (payload: Requests[K]['in'], id: number) => Promi
     const assets = await siteAssets(plan.config, new Report());
     return {
       pages: [
-        ...plan.edits.map((e) => ({ file: e.file, kept: e.kept, status: e.skipped ? ('skipped' as const) : e.html === undefined ? ('same' as const) : ('change' as const), reason: e.skipped })),
+        ...plan.edits.map((e) => ({ file: e.file, kept: e.kept, iconsOnly: e.iconsOnly, status: e.skipped ? ('skipped' as const) : e.html === undefined ? ('same' as const) : ('change' as const), reason: e.skipped })),
         ...plan.bad.map((file) => ({ file, kept: [], status: 'skipped' as const, reason: 'it is not saved as UTF-8' })),
-        ...[...plan.html.keys()].filter((f) => !listed.has(f)).map((file) => ({ file, kept: [], status: 'skipped' as const, reason: 'it is an error page, a redirect, hidden from search engines or has no title' })),
+        ...[...plan.html.keys()].filter((f) => !listed.has(f)).map((file) => ({ file, kept: [], status: 'skipped' as const, reason: 'it is a redirect or has no title' })),
       ],
       others: site.size - plan.html.size - plan.bad.length,
-      clashes: assets.filter(([n, d]) => site.has(n) && !same(site.get(n)!, d)).map(([n]) => n),
+      clashes: assets.filter(([n, d]) => site.has(n) && !same(site.get(n)!, d) && !plan.ours(n)).map(([n]) => n),
       warnings: plan.report.warnings,
     };
   },
   async packSite({ config, replace, overwrite }) {
     const plan = await planSite(config, replace);
     const out = new Map(site);
-    for (const [name, data] of await siteAssets(plan.config, new Report())) if (overwrite || !out.has(name)) out.set(name, data);
+    for (const [name, data] of await siteAssets(plan.config, new Report())) if (overwrite || !out.has(name) || plan.ours(name)) out.set(name, data);
     for (const { file, html } of plan.edits) if (html !== undefined) out.set(file, toBytes(html));
     return zip(out);
   },
@@ -213,7 +209,7 @@ onmessage = ({ data }: MessageEvent<Message>) => {
       post({ id, result: await (handlers[kind] as (p: unknown, id: number) => Promise<unknown>)(payload, id) });
     } catch (e) {
       if (!(e instanceof MochaError)) console.error(e);
-      post({ id, error: (e as Error).message || String(e) });
+      post({ id, error: (e as Error).message || String(e), broken: e instanceof WebAssembly.RuntimeError });
     }
   });
 };

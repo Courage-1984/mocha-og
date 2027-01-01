@@ -1,17 +1,22 @@
 import './platform/node.js';
+import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { Config } from './config/schema.js';
 import { check, generate, pagesWithoutFile, planInject, publicFolder, withScanned, type HtmlFiles } from './core.js';
+import { isSiteFile } from './html/index.js';
 import type { Palette } from './palette/index.js';
 import { decodeHtml, MochaError, Report } from './util.js';
 
-async function readHtml(dir: string, report: Report): Promise<HtmlFiles> {
+const slashes = (path: string) => path.split(sep).join('/');
+
+async function readHtml(dir: string, report: Report, config: Config): Promise<HtmlFiles> {
+  const output = slashes(relative(dir, resolve(config.root, config.output)));
   const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => { throw new MochaError(`HTML folder not found: ${dir}`); });
   const names = entries
     .filter((f) => f.isFile() && /\.html?$/i.test(f.name))
-    .map((f) => relative(dir, join(f.parentPath, f.name)).split(sep).join('/'))
-    .filter((f) => !f.split('/').includes('node_modules'))
+    .map((f) => slashes(relative(dir, join(f.parentPath, f.name))))
+    .filter((f) => isSiteFile(f, output))
     .sort();
   const html: HtmlFiles = new Map();
   for (const name of names) {
@@ -22,13 +27,15 @@ async function readHtml(dir: string, report: Report): Promise<HtmlFiles> {
   return html;
 }
 
+const sha = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
+
 async function save(file: string, data: Uint8Array | string) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, data);
 }
 
 const scanned = async (config: Config, report: Report) =>
-  config.scan ? withScanned(config, await readHtml(resolve(config.root, config.scan), report), report).config : config;
+  config.scan ? withScanned(config, await readHtml(resolve(config.root, config.scan), report, config), report).config : config;
 
 export interface BuildResult {
   dir: string;
@@ -53,32 +60,38 @@ export interface InjectOptions {
 
 export async function inject(input: Config, dir: string, options: InjectOptions = {}) {
   const report = new Report();
-  const html = await readHtml(dir, report);
+  const html = await readHtml(dir, report, input);
   // Every edit is worked out before writing, so a bad page cannot leave the site half done.
   const { config, edits } = await planInject(input, html, options, report);
   if (!edits.length) throw new MochaError(`No pages to change in ${dir}.`);
   for (const { path } of pagesWithoutFile(input, edits, html)) report.warn(`${path} is in the config but has no HTML file in ${dir}.`);
   for (const { file, kept, skipped } of edits) {
     if (skipped) report.warn(`${file}: skipped, ${skipped}.`);
-    else if (kept.length) report.warn(`${file}: kept existing ${kept.join(', ')}. Use --replace to swap them${kept.includes('jsonld') ? ' (JSON-LD is always kept)' : ''}.`);
+    else if (kept.length) report.warn(`${file}: kept existing ${kept.join(', ')}.${options.replace ? '' : ` Use --replace to swap them${kept.includes('jsonld') ? ' (JSON-LD is always kept)' : ''}.`}`);
   }
   const changed = edits.filter((e) => e.html !== undefined);
   let copied = 0;
   if (!options.dryRun) {
     const result = await build(config, report);
+    // Remembers what was put where, so that our own files can be updated and yours are left alone.
+    const record = join(result.dir, 'injected.json');
+    const ours: Record<string, string> = await readFile(record, 'utf8').then(JSON.parse).catch(() => ({}));
     for (const file of result.files.filter((f) => f.startsWith('public/'))) {
       const name = file.slice('public/'.length);
       const target = join(dir, publicFolder(config), name);
+      const key = slashes(relative(config.root, target));
       const data = await readFile(join(result.dir, file));
       const current = await readFile(target).catch(() => undefined);
-      if (current?.equals(data)) continue;
-      if (current && !options.force) {
+      if (current && !current.equals(data) && !options.force && ours[key] !== sha(current)) {
         report.warn(`Kept existing ${name}. Use --force to overwrite it.`);
         continue;
       }
+      ours[key] = sha(data);
+      if (current?.equals(data)) continue;
       await save(target, data);
       copied++;
     }
+    await save(record, `${JSON.stringify(ours, null, 2)}\n`);
     for (const { file, html: text } of changed) await writeFile(join(dir, file), text!);
   }
   return { changed: changed.map((e) => e.file), copied, warnings: report.warnings };

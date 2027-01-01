@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { pageKey } from './key.js';
 import { platform } from '../platform/index.js';
 import { MochaError, toText } from '../util.js';
-import { configSchema, pageSchema, type Config } from './schema.js';
+import { configSchema, pageSchema, type Config, type ParsedConfig } from './schema.js';
 
 export { pageKey };
 
@@ -13,7 +13,9 @@ function parse<T extends z.ZodType>(schema: T, value: unknown, what: string): z.
 }
 
 export async function resolveConfig(input: unknown, root: string): Promise<Config> {
-  const parsed = parse(configSchema, input, 'Config');
+  // Checked as a list when it is one, so that errors name the page and field.
+  const listed = Array.isArray((input as { pages?: unknown } | undefined)?.pages);
+  const parsed = parse(listed ? configSchema.extend({ pages: z.array(pageSchema) }) : configSchema, input, 'Config') as ParsedConfig;
   let pages = parsed.pages;
   if (typeof pages === 'string') {
     const file = platform().resolve(root, pages);

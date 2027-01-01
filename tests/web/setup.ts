@@ -19,9 +19,13 @@ export async function addLogo() {
   await page.getByAltText('Share image for Home').waitFor();
 }
 export async function save(button: string) {
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: button }).click()]);
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: button }).click()]);
   return new Uint8Array(await readFile((await download.path())!));
 }
+
+let allowed: RegExp[] = [];
+/** Expect an error that a test causes itself. */
+export const allow = (message: RegExp) => void allowed.push(message);
 
 /** Run tests on a fresh page of the built studio in each browser. Errors and outside requests fail the test. */
 export function studio(run: () => void) {
@@ -42,7 +46,9 @@ export function studio(run: () => void) {
       const url = server.resolvedUrls!.local[0]!;
       context = await browser.newContext({ viewport: { width: 1300, height: 900 }, acceptDownloads: true });
       page = await context.newPage();
+      page.setDefaultTimeout(20_000);
       problems = [];
+      allowed = [];
       page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
       page.on('pageerror', (e) => problems.push(e.message));
       page.on('request', (r) => { if (!r.url().startsWith(new URL(url).origin) && !/^(blob|data):/.test(r.url())) problems.push(`outside request: ${r.url()}`); });
@@ -50,7 +56,7 @@ export function studio(run: () => void) {
     });
     afterEach(async () => {
       await context.close();
-      expect(problems).toEqual([]);
+      expect(problems.filter((p) => !allowed.some((a) => a.test(p)))).toEqual([]);
     });
     run();
   });

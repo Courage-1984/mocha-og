@@ -12,6 +12,7 @@ export function isIsoDate(value: string): boolean {
   return new Date(`${day}T00:00:00Z`).toISOString().startsWith(day);
 }
 const isoDate = z.string().refine(isIsoDate, 'must be a real ISO 8601 date, such as 2026-01-31');
+const locale = z.string().regex(/^[a-z]{2,3}_[A-Z]{2}$/, 'must look like en_US');
 const httpUrl = z.string().refine((s) => /^https?:\/\//.test(s) && URL.canParse(s), 'must be an http(s) URL');
 
 export const pageSchema = z.strictObject({
@@ -19,6 +20,11 @@ export const pageSchema = z.strictObject({
   path: z.string().startsWith('/'),
   title: z.string().min(1),
   description: z.string().default(''),
+  /** Used in share previews and on the card instead of the title and description. */
+  shareTitle: z.string().optional(),
+  shareDescription: z.string().optional(),
+  /** Language of this page, when it differs from site.locale. */
+  locale: locale.optional(),
   type: z.enum(['website', 'article', 'product', 'service']).default('website'),
   /** Built-in card (brand, article, product) or a key of social.templates. */
   template: z.string().optional(),
@@ -41,7 +47,7 @@ export const configSchema = z.strictObject({
     shortName: z.string().optional(),
     url: httpUrl,
     description: z.string().default(''),
-    locale: z.string().regex(/^[a-z]{2,3}_[A-Z]{2}$/, 'must look like en_US').default('en_US'),
+    locale: locale.default('en_US'),
     /** X/Twitter handle, including the @. */
     twitter: z.string().startsWith('@').optional(),
   }),
@@ -122,6 +128,9 @@ export const configSchema = z.strictObject({
 
 export type UserConfig = z.input<typeof configSchema>;
 export type ParsedConfig = z.output<typeof configSchema>;
-export type Page = z.output<typeof pageSchema>;
+export type Page = z.output<typeof pageSchema> & {
+  /** Changes when the share card does, so apps fetch it again. Worked out by the engine. */
+  version?: string;
+};
 /** Config with pages loaded and the folder that relative paths start from. */
 export type Config = Omit<ParsedConfig, 'pages'> & { pages: Page[]; publicPath: string; root: string };

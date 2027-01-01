@@ -12,7 +12,6 @@ export class Renderer {
   private constructor(
     private fonts: Font[],
     private family: string,
-    private rtl: boolean,
     private emoji: ReturnType<ReturnType<typeof platform>['emoji']>,
     private report: Report,
   ) {}
@@ -40,7 +39,7 @@ export class Renderer {
       }),
     );
     const family = [...new Set(files.map(({ name }) => name))].join(', ');
-    return new Renderer(fonts, family, isRtl(config.site.locale), platform().emoji(config), report);
+    return new Renderer(fonts, family, platform().emoji(config), report);
   }
 
   private async asset(code: string, segment: string): Promise<string | []> {
@@ -72,18 +71,18 @@ export class Renderer {
     } as Parameters<typeof satori>[1]);
   }
 
-  private root(style: Record<string, unknown>, child: Element | string) {
-    return h('div', { fontFamily: this.family, ...(this.rtl && { direction: 'rtl' }), ...style }, child);
+  private root(style: Record<string, unknown>, child: Element | string, rtl: boolean) {
+    return h('div', { fontFamily: this.family, ...(rtl && { direction: 'rtl' }), ...style }, child);
   }
 
   /** Largest size at which the text fits. Measured, not estimated. */
-  async fit(text: string, { width, sizes, maxLines, preferLines = maxLines, maxHeight = Infinity, bold, quiet }: FitOptions, label: string) {
+  async fit(text: string, { width, sizes, maxLines, preferLines = maxLines, maxHeight = Infinity, bold, quiet }: FitOptions, label: string, rtl: boolean) {
     const lineHeight = bold ? 1.15 : 1.4;
     const style = (fontSize: number) => ({ fontSize, lineHeight, fontWeight: bold ? 700 : 400, width, wordBreak: 'break-word', textWrap: 'balance' });
     const tries = sizes.map((size) => ({ size, lines: preferLines }));
     if (preferLines < maxLines) tries.push({ size: sizes.at(-1)!, lines: maxLines });
     for (const { size, lines } of tries) {
-      const svg = await this.svg(this.root(style(size), text), width);
+      const svg = await this.svg(this.root(style(size), text, rtl), width);
       const height = Number(/height="([\d.]+)"/.exec(svg)?.[1]);
       if (height <= Math.ceil(size * lineHeight * lines) + 1 && height <= maxHeight) return { style: style(size), height, cut: false };
     }
@@ -93,8 +92,8 @@ export class Renderer {
     return { style: { ...style(size), textWrap: 'wrap', display: 'block', lineClamp: lines }, height: lines * size * lineHeight, cut: true };
   }
 
-  async render(card: Element | string, width: number, height: number): Promise<Uint8Array> {
-    if (typeof card !== 'string') return rasterize(await this.svg(this.root({ width, height }, card), width, height));
+  async render(card: Element | string, width: number, height: number, rtl: boolean): Promise<Uint8Array> {
+    if (typeof card !== 'string') return rasterize(await this.svg(this.root({ width, height }, card, rtl), width, height));
     const { screenshot } = platform();
     if (!screenshot) throw new MochaError('HTML card templates only work with the command line tool.');
     return screenshot(card, width, height);

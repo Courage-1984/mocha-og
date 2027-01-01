@@ -7,7 +7,8 @@ export const SQUARE = { width: 1200, height: 1200 };
 /** Cover sizes, with the part that stays visible after cropping. */
 export const BANNERS: Record<string, { width: number; height: number; safe: { width: number; height: number } }> = {
   'linkedin-personal': { width: 1584, height: 396, safe: { width: 900, height: 340 } },
-  'linkedin-company': { width: 4200, height: 700, safe: { width: 2600, height: 560 } },
+  // LinkedIn help, "Image specifications for your LinkedIn Pages", read on 1 January 2027.
+  'linkedin-company': { width: 1512, height: 256, safe: { width: 936, height: 205 } },
   // Twice the 851x315 display size. Phones crop the sides.
   facebook: { width: 1702, height: 630, safe: { width: 1200, height: 560 } },
   x: { width: 1500, height: 500, safe: { width: 1200, height: 340 } },
@@ -15,6 +16,12 @@ export const BANNERS: Record<string, { width: number; height: number; safe: { wi
   youtube: { width: 2560, height: 1440, safe: { width: 1544, height: 423 } },
   'google-business': { width: 1024, height: 576, safe: { width: 820, height: 460 } },
 };
+
+/** Web address as people would say it, with the folder when the site lives in one. */
+export function shownAddress(url: string): string {
+  const { host, pathname } = new URL(url);
+  return decodeURI(host.replace(/^www\./, '') + pathname.replace(/\/$/, ''));
+}
 
 /** "/blog/hello" -> "blog/hello", "/" -> "index". */
 export function pageSlug(path: string): string {

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { contrast } from '../../src/palette/color.js';
 import type { Section } from './checks.js';
 import type { Draft, Files, Preview } from './protocol.js';
-import { Choice, Drop, Field, Picture, Toggle } from './ui.js';
+import { Choice, Drop, Field, NumberField, Picture, Toggle } from './ui.js';
 
 export interface SettingsProps {
   config: Draft;
@@ -14,7 +14,8 @@ export interface SettingsProps {
   set(path: string, value: unknown): void;
   /** Store a file and point a config path at it. */
   attach(path: string, folder: string, file: { name: string; data: Uint8Array }): void;
-  undoable(message: string, change: () => void): void;
+  /** Take out a value, or one item of a list, with a way to undo it. */
+  remove(message: string, path: string, index?: number): void;
   fail(message: string): void;
 }
 const PICTURES = '.svg,.png,.webp,.jpg,.jpeg';
@@ -45,7 +46,7 @@ function LogoSlot({ slot, label, p }: { slot: 'src' | 'black' | 'white' | 'dark'
       <Drop class={slot === 'src' ? 'main' : `small on-${slot}`} label={path ? `Change ${label}` : `Add ${label}`} accept={PICTURES} onError={p.fail} onFiles={([f]) => p.attach(`logo.${slot}`, 'logo', f!)}>
         {data && <Picture data={data} name={path!} alt={label} />}
       </Drop>
-      {path && slot !== 'src' && <button type="button" class="quiet" onClick={() => p.undoable(`Removed ${label}.`, () => p.set(`logo.${slot}`, ''))}>Remove {label}</button>}
+      {path && slot !== 'src' && <button type="button" class="quiet" onClick={() => p.remove(`Removed ${label}.`, `logo.${slot}`)}>Remove {label}</button>}
     </div>
   );
 }
@@ -82,6 +83,13 @@ function PageForm({ index, p }: { index: number; p: SettingsProps }) {
         {text('path', 'Address on the site', { placeholder: '/about', hint: 'The part after your domain, starting with /' })}
         {text('title', 'Title', { max: 60 })}
         {text('description', 'Description', { area: true, max: 160 })}
+        <details class="more">
+          <summary>Different words when shared</summary>
+          <p class="hint">Shown in link previews and on the card. Leave empty to use the title and description.</p>
+          {text('shareTitle', 'Share title', { placeholder: page.title })}
+          {text('shareDescription', 'Share description', { area: true, placeholder: page.description })}
+          {text('locale', 'Language of this page', { placeholder: p.config.site?.locale || 'en_US' })}
+        </details>
         <Choice label="Kind of page" value={page.type ?? 'website'} options={TYPES} onChange={(v) => set('type', v)} />
         {page.type === 'article' && <>
           {text('author', 'Author')}
@@ -89,7 +97,7 @@ function PageForm({ index, p }: { index: number; p: SettingsProps }) {
         </>}
         {sold && <>
           <div class="pair">
-            <Field label="Price" type="number" value={page.price} onChange={(v) => set('price', v === '' ? '' : Number(v))} />
+            <NumberField label="Price" value={page.price} onChange={(v) => set('price', v)} />
             {text('currency', 'Currency', { placeholder: 'ZAR' })}
           </div>
           {text('cta', 'Button text', { placeholder: 'Get a quote' })}
@@ -98,14 +106,15 @@ function PageForm({ index, p }: { index: number; p: SettingsProps }) {
         <Drop class="small" label={page.image ? 'Change picture on the card' : 'Add a picture to the card'} accept=".png,.webp,.jpg,.jpeg" onError={p.fail} onFiles={([f]) => p.attach(`pages.${index}.image`, 'images', f!)}>
           {page.image && <Picture data={p.files[at(page.image)]} name={page.image} alt="Picture on the card" />}
         </Drop>
-        {page.image && <button type="button" class="quiet" onClick={() => p.undoable('Removed the picture.', () => set('image', ''))}>Remove picture</button>}
+        {page.image && <button type="button" class="quiet" onClick={() => p.remove('Removed the picture.', `pages.${index}.image`)}>Remove picture</button>}
         <fieldset class="faq">
           <legend>Questions and answers</legend>
+          <p class="hint">Added to the page's tags once both boxes are filled. Google stopped showing these in its results in 2026, but other services can still read them.</p>
           {faq.map((f, i) => (
             <div key={i}>
               <Field label={`Question ${i + 1}`} value={f.question} onChange={(v) => set(`faq.${i}.question`, v)} />
               <Field label={`Answer ${i + 1}`} area value={f.answer} onChange={(v) => set(`faq.${i}.answer`, v)} />
-              <button type="button" class="quiet" onClick={() => p.undoable('Removed the question.', () => set('faq', faq.filter((_, k) => k !== i)))}>Remove question {i + 1}</button>
+              <button type="button" class="quiet" onClick={() => p.remove('Removed the question.', `pages.${index}.faq`, i)}>Remove question {i + 1}</button>
             </div>
           ))}
           <button type="button" onClick={() => set('faq', [...faq, { question: '', answer: '' }])}>Add a question</button>
@@ -113,7 +122,7 @@ function PageForm({ index, p }: { index: number; p: SettingsProps }) {
         <div class="row">
           <button type="button" disabled={index === 0} onClick={() => move(index - 1)}>Move up</button>
           <button type="button" disabled={index === count - 1} onClick={() => move(index + 1)}>Move down</button>
-          <button type="button" class="quiet" onClick={() => p.undoable(`Removed ${page.title || 'the page'}.`, () => p.set('pages', p.config.pages.filter((_: unknown, k: number) => k !== index)))}>Remove page</button>
+          <button type="button" class="quiet" onClick={() => p.remove(`Removed ${page.title || 'the page'}.`, 'pages', index)}>Remove page</button>
         </div>
       </div>
     </details>
@@ -177,7 +186,7 @@ export function Settings(p: SettingsProps) {
             <button>Use link</button>
           </form>
           <Drop class="small" label="Or add a token file (JSON, including Figma variables)" accept=".json" onError={fail} onFiles={([f]) => p.attach('palette', 'palette', f!)} />
-          {config.palette && <p class="hint">Using {isLink ? 'your Coolors link' : config.palette}. <button type="button" class="quiet" onClick={() => p.undoable('Removed the palette.', () => { set('palette', ''); setLink(''); })}>Remove palette</button></p>}
+          {config.palette && <p class="hint">Using {isLink ? 'your Coolors link' : config.palette}. <button type="button" class="quiet" onClick={() => { p.remove('Removed the palette.', 'palette'); setLink(''); }}>Remove palette</button></p>}
         </details>
       </Group>
       <Group id="cards" title="Share images" focus={p.focus}>
@@ -218,7 +227,7 @@ export function Settings(p: SettingsProps) {
         {text('publicPath', 'Folder the files are served from', { placeholder: 'Taken from the web address' })}
         <Drop class="small" label="Add a font for other scripts (Hebrew, Arabic, Japanese and so on)" accept=".ttf,.otf,.woff,.woff2" onError={fail} onFiles={([f]) => p.attach(`social.fallbackFonts.${social.fallbackFonts?.length ?? 0}`, 'fonts', f!)} />
         {(social.fallbackFonts ?? []).map((f: string, i: number) => (
-          <p class="hint" key={f}>{f.split('/').pop()} <button type="button" class="quiet" onClick={() => p.undoable('Removed the font.', () => set('social.fallbackFonts', social.fallbackFonts.filter((_: string, k: number) => k !== i)))}>Remove</button></p>
+          <p class="hint" key={f}>{f.split('/').pop()} <button type="button" class="quiet" onClick={() => p.remove('Removed the font.', 'social.fallbackFonts', i)}>Remove</button></p>
         ))}
       </Group>
     </section>

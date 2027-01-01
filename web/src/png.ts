@@ -39,8 +39,12 @@ const HEADER = (width: number, height: number) => {
 };
 
 async function deflate(data: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([data as BlobPart]).stream().pipeThrough(new CompressionStream('deflate'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  // Written directly, not through a Blob: WebKit sometimes fails to read those back when it is busy.
+  const { readable, writable } = new CompressionStream('deflate');
+  const writer = writable.getWriter();
+  const written = writer.write(data as BufferSource).then(() => writer.close());
+  const [packed] = await Promise.all([new Response(readable).arrayBuffer(), written]);
+  return new Uint8Array(packed);
 }
 
 /** Encode straight RGBA, both as plain rows and as differences, and keep the smaller. In the second, each row stores the difference to the pixel on its left or above, whichever is smaller. */

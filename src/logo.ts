@@ -3,7 +3,7 @@ import { contrast } from './palette/color.js';
 import { shrinkTo } from './pixels.js';
 import { platform } from './platform/index.js';
 import { compose, drawPixels, mono, parseSvg, pngAsSvg, type Svg } from './svg.js';
-import { dataUri, MochaError, toBytes, toText, type Report } from './util.js';
+import { dataUri, hash, MochaError, toBytes, toText, type Report } from './util.js';
 
 export interface Logo {
   color: Svg;
@@ -11,6 +11,8 @@ export interface Logo {
   white: Svg;
   /** Variant for dark browser tabs, when the normal logo is hard to see there. */
   dark?: Svg;
+  /** Variant for light browser tabs, when the normal logo cannot be seen there at all. */
+  light?: Svg;
   /** False for PNG, WebP and JPEG logos, which get no SVG outputs. */
   vector: boolean;
   /** The logo brings its own background, so one-colour versions of it would be blank blocks. */
@@ -21,10 +23,13 @@ export interface Logo {
   backdrop?: string;
   /** SVG text, or nothing for a raster logo. */
   source: string;
+  /** Changes when any of the logo files does. */
+  version: string;
 }
 
 /** Background of a dark browser tab. */
 const DARK_TAB = '#202124';
+const LIGHT_TAB = '#ffffff';
 
 const logoSpec = (config: Config): { src: string; black?: string; white?: string; dark?: string } =>
   typeof config.logo === 'string' ? { src: config.logo } : config.logo;
@@ -65,9 +70,11 @@ function edgeColor(px: Uint8Array): string | undefined {
 export async function loadLogo(config: Config, report: Report): Promise<Logo> {
   const spec = logoSpec(config);
   const vector = isVectorLogo(config);
+  const versions: string[] = [];
   const read = async (path: string): Promise<{ svg: Svg; text: string }> => {
     const file = platform().resolve(config.root, path);
     const data = await platform().readFile(file).catch(() => { throw new MochaError(`Logo not found: ${file}`); });
+    versions.push(hash(data));
     try {
       if (path.toLowerCase().endsWith('.svg')) {
         const text = toText(data).replace(/^\uFEFF/, '');
@@ -103,30 +110,50 @@ export async function loadLogo(config: Config, report: Report): Promise<Logo> {
   const detailed = !solid && !(black && white) && innerDetail(px) > 0.01;
   if (detailed) report.warn('The black and white logo variants lose the detail inside the logo. Set logo.black and logo.white for better ones.');
   const backdrop = solid ? edgeColor(px) : undefined;
-  const logo: Logo = { color, black: black ?? mono(color, '#000000'), white: white ?? mono(color, '#ffffff'), vector, solid: blank, detailed, ...(backdrop && { backdrop }), source };
+  const logo: Logo = { color, black: black ?? mono(color, '#000000'), white: white ?? mono(color, '#ffffff'), vector, solid: blank, detailed, ...(backdrop && { backdrop }), source, version: versions.join('-') };
   if (!dark && (await logoFor(logo, DARK_TAB)) !== color) dark = logo.white;
-  return dark ? { ...logo, dark } : logo;
+  const light = !solid && shareBelow(logo, LIGHT_TAB, 1.15) > 0.6 ? logo.black : undefined;
+  // With only the light tab swapped, the logo itself is the dark version.
+  if (light) dark ??= color;
+  return { ...logo, ...(dark && { dark }), ...(light && { light }) };
 }
+
+/** Share of the visible logo whose contrast with a background is under a limit, 0-1. */
+function shareBelow(logo: Pick<Logo, 'color'>, background: string, limit: number): number {
+  const px = logoPixels(logo.color, 48);
+  let total = 0;
+  let low = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3]! < 128) continue;
+    total++;
+    if (contrast(hexAt(px, i), background) < limit) low++;
+  }
+  return total ? low / total : 0;
+}
+
+/** Share of the coloured logo that blends into a background, 0-1. */
+export const lostOn = (logo: Pick<Logo, 'color'>, background: string): number => shareBelow(logo, background, 1.5);
+/** More than this and the logo no longer has its own shape. */
+const MAX_LOST = 0.25;
 
 /** Use the coloured logo where it is visible on the background, else black or white. */
 export async function logoFor(logo: Logo, background: string): Promise<Svg> {
   if (logo.solid) return logo.color;
-  const px = logoPixels(logo.color, 48);
-  let total = 0;
-  let readable = 0;
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i + 3]! < 128) continue;
-    total++;
-    if (contrast(hexAt(px, i), background) >= 2) readable++;
-  }
   // For a detailed logo a little contrast beats a blank silhouette.
-  if (!total || readable / total >= (logo.detailed ? 0.05 : 0.6)) return logo.color;
+  if (1 - shareBelow(logo, background, 2) >= (logo.detailed ? 0.05 : 0.6) && (logo.detailed || lostOn(logo, background) <= MAX_LOST)) return logo.color;
   return contrast('#000000', background) > contrast('#ffffff', background) ? logo.black : logo.white;
+}
+
+/** Colour of a tile to put behind the logo, where part of it would vanish and a silhouette would not do. */
+export async function tileFor(logo: Logo, background: string, preferred: string): Promise<string | undefined> {
+  if (logo.solid || (await logoFor(logo, background)) !== logo.color || lostOn(logo, background) <= MAX_LOST) return undefined;
+  const best = [preferred, '#ffffff', '#0a0a0a'].map((color) => ({ color, lost: lostOn(logo, color) })).sort((a, b) => a.lost - b.lost)[0]!;
+  return lostOn(logo, preferred) <= MAX_LOST ? preferred : best.lost < lostOn(logo, background) ? best.color : undefined;
 }
 
 /** SVG favicon that swaps to the dark variant when the browser theme is dark. */
 export function themedFavicon(logo: Logo): string {
-  const light = compose(logo.color, { width: 512 });
+  const light = compose(logo.light ?? logo.color, { width: 512 });
   if (!logo.dark) return light;
   // As an image, the second logo cannot clash with ids or styles in the first.
   const dark = dataUri(toBytes(compose(logo.dark, { width: 512 })), 'image/svg+xml');

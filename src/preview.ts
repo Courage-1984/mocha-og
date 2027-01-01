@@ -11,7 +11,7 @@ export function previewHtml(config: Config, palette: Palette, files: string[], w
   const icons = files.filter((f) => /^public\/[^/]+\.(png|svg|ico)$/.test(f));
   const swatch = (name: string, hex: string) => `<div class="swatch"><i style="background:${hex}"></i>${name}<br><code>${hex}</code></div>`;
   const cards = config.pages.map(
-    (p) => `<article><img loading="lazy" src="${e(encodeURI(`public/${cardPath(p)}`))}" alt=""><div><small>${e(new URL(pageUrl(config, p)).host)}</small><b>${e(p.title)}</b><p>${e(p.description)}</p></div></article>`,
+    (p) => `<article><img loading="lazy" src="${e(encodeURI(`public/${cardPath(p)}`))}" alt=""><div><small>${e(new URL(pageUrl(config, p)).host)}</small><b>${e(p.shareTitle ?? p.title)}</b><p>${e(p.shareDescription ?? p.description)}</p></div></article>`,
   );
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${e(config.site.name)} assets</title>

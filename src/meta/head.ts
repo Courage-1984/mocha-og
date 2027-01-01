@@ -12,10 +12,16 @@ export interface HeadTag {
   html: string;
 }
 
+/** Tags every page needs, even error pages. */
+export const isIconTag = (key: string) => /^(link:(icon|mask-icon|apple-touch-icon|manifest)|meta:(theme-color|msapplication-.*))$/.test(key);
+
 export function buildHead(config: Config, page: Page, palette: Palette): HeadTag[] {
   const { site, publicPath } = config;
   const url = pageUrl(config, page);
   const image = cardUrl(config, page);
+  const shareTitle = page.shareTitle ?? page.title;
+  const shareDescription = page.shareDescription ?? page.description;
+  const priced = page.type === 'product' && page.price !== undefined && page.currency;
   const tags: HeadTag[] = [];
   const e = escapeHtml;
   const meta = (kind: 'name' | 'property', name: string, content?: string) => {
@@ -26,6 +32,7 @@ export function buildHead(config: Config, page: Page, palette: Palette): HeadTag
 
   tags.push({ key: 'title', html: `<title>${e(page.title)}</title>` });
   meta('name', 'description', page.description);
+  if (page.type === 'article') meta('name', 'author', page.author);
   link('canonical', url);
 
   link('icon', `${publicPath}favicon.ico`, ' sizes="32x32"');
@@ -41,28 +48,32 @@ export function buildHead(config: Config, page: Page, palette: Palette): HeadTag
     meta('name', 'msapplication-TileColor', palette.background);
   }
 
-  meta('property', 'og:type', page.type === 'article' ? 'article' : 'website');
+  meta('property', 'og:type', page.type === 'article' ? 'article' : priced ? 'product' : 'website');
   meta('property', 'og:site_name', site.name);
-  meta('property', 'og:locale', site.locale);
+  meta('property', 'og:locale', page.locale ?? site.locale);
   meta('property', 'og:url', url);
-  meta('property', 'og:title', page.title);
-  meta('property', 'og:description', page.description);
+  meta('property', 'og:title', shareTitle);
+  meta('property', 'og:description', shareDescription);
   meta('property', 'og:image', image);
   meta('property', 'og:image:type', 'image/png');
   meta('property', 'og:image:width', String(CARD.width));
   meta('property', 'og:image:height', String(CARD.height));
-  meta('property', 'og:image:alt', page.title);
+  meta('property', 'og:image:alt', shareTitle);
   if (page.type === 'article') {
     meta('property', 'article:published_time', page.datePublished);
     meta('property', 'article:modified_time', page.dateModified);
     meta('property', 'article:section', page.tag);
   }
+  if (priced) {
+    meta('property', 'product:price:amount', String(page.price));
+    meta('property', 'product:price:currency', page.currency);
+  }
   meta('name', 'twitter:card', 'summary_large_image');
   meta('name', 'twitter:site', site.twitter);
-  meta('name', 'twitter:title', page.title);
-  meta('name', 'twitter:description', page.description);
+  meta('name', 'twitter:title', shareTitle);
+  meta('name', 'twitter:description', shareDescription);
   meta('name', 'twitter:image', image);
-  meta('name', 'twitter:image:alt', page.title);
+  meta('name', 'twitter:image:alt', shareTitle);
 
   // Escaping "<" keeps text such as "</script>" from ending the block early.
   const json = JSON.stringify(buildGraph(config, page), null, 2).replace(/</g, '\\u003c');

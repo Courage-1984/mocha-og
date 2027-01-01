@@ -3,13 +3,13 @@ import type { Config, Page } from './config/schema.js';
 import { injectHead, ownCanonical, scanHtml, type ScannedPage } from './html/index.js';
 import { buildIcons } from './icons/index.js';
 import { loadLogo } from './logo.js';
-import { buildHead, validatePage } from './meta/head.js';
+import { buildHead, isIconTag, validatePage } from './meta/head.js';
 import { basePath, pageUrl } from './meta/urls.js';
 import { Output, type OutputOptions } from './output.js';
 import { exportTokens, resolvePalette, type Palette } from './palette/index.js';
 import { pngSize } from './pixels.js';
 import { previewHtml } from './preview.js';
-import { buildSocial, pageSlug } from './social/index.js';
+import { buildSocial, cardVersion, pageSlug } from './social/index.js';
 import { MochaError, Report, toText } from './util.js';
 
 export type HtmlFiles = Map<string, string>;
@@ -17,15 +17,16 @@ export type HtmlFiles = Map<string, string>;
 /** Add pages found in built HTML to the ones listed in the config. */
 export function withScanned(config: Config, html: HtmlFiles, report: Report): { config: Config; scanned: ScannedPage[] } {
   const scanned = scanHtml(html, config, report);
-  const extra = [...new Set(scanned.map((s) => s.page))].filter((p) => !config.pages.includes(p));
+  const extra = [...new Set(scanned.filter((s) => !s.iconsOnly).map((s) => s.page))].filter((p) => !config.pages.includes(p));
   return { config: { ...config, pages: [...config.pages, ...extra] }, scanned };
 }
 
 /** Make every file in memory. The same code runs in Node and in the browser. */
-export async function generate(config: Config, report: Report, options: OutputOptions = {}): Promise<{ files: Map<string, Uint8Array>; palette: Palette }> {
-  if (!config.pages.length) report.warn('No pages configured, so no share cards or head tags were made.');
-  const logo = await loadLogo(config, report);
-  const palette = await resolvePalette(config, logo, report);
+export async function generate(input: Config, report: Report, options: OutputOptions = {}): Promise<{ files: Map<string, Uint8Array>; palette: Palette }> {
+  if (!input.pages.length) report.warn('No pages configured, so no share cards or head tags were made.');
+  const logo = await loadLogo(input, report);
+  const palette = await resolvePalette(input, logo, report);
+  const config = { ...input, pages: await Promise.all(input.pages.map(async (p) => ({ ...p, version: await cardVersion(input, p, logo, palette) }))) };
   const out = new Output(config, report, options);
   await buildIcons(config, logo, palette, out);
   await buildSocial(config, logo, palette, out, report);
@@ -51,6 +52,8 @@ export interface PageEdit {
   html?: string;
   /** Existing tags that were left alone. */
   kept: string[];
+  /** An error or hidden page, which only gets icons. */
+  iconsOnly?: boolean;
   /** Why the page was skipped. */
   skipped?: string;
 }
@@ -70,13 +73,16 @@ export async function planInject(input: Config, html: HtmlFiles, options: { repl
     config = { ...config, pages: config.pages.map(swap) };
     scanned = scanned.map((s) => ({ ...s, page: swap(s.page) }));
   }
-  const palette = await resolvePalette(config, await loadLogo(config, new Report()), new Report());
-  const edits = scanned.map(({ file, page }): PageEdit => {
+  const logo = await loadLogo(config, new Report());
+  const palette = await resolvePalette(config, logo, new Report());
+  const versions = new Map(await Promise.all(config.pages.map(async (p) => [p, await cardVersion(config, p, logo, palette)] as const)));
+  const edits = scanned.map(({ file, page, iconsOnly, own }): PageEdit => {
     const source = html.get(file)!;
     try {
-      const result = injectHead(source, buildHead(config, page, palette), options);
+      const tags = buildHead(config, { ...page, version: versions.get(page) }, palette);
+      const result = injectHead(source, iconsOnly ? tags.filter((t) => isIconTag(t.key)) : tags, { ...options, own });
       const kept = result.kept.filter((k) => k !== 'title' && k !== 'meta:description' && k !== 'link:canonical');
-      return { file, kept, ...(result.html !== source && { html: result.html }) };
+      return { file, kept, ...(iconsOnly && { iconsOnly }), ...(result.html !== source && { html: result.html }) };
     } catch (e) {
       if (!(e instanceof MochaError)) throw e;
       return { file, kept: [], skipped: e.message };

@@ -1,7 +1,7 @@
+import { shownAddress } from './sizes.js';
 import { h, img, type CardContext, type CardTemplate, type Child, type Element } from './types.js';
 
 const PAD = 72;
-const domain = (url: string) => new URL(url).host.replace(/^www\./, '');
 const oneLine = (maxWidth: number) => ({ display: 'block', lineClamp: 1, maxWidth, wordBreak: 'break-all' });
 
 interface Layout {
@@ -14,6 +14,8 @@ interface Layout {
 /** Shared frame: site name on top, title in the middle, details below, picture or logo panel beside it. */
 async function card(ctx: CardContext, { tag, footer, footerHeight }: Layout): Promise<Element> {
   const { width, height, colors, site, page, image, style } = ctx;
+  const heading = page.shareTitle ?? page.title;
+  const about = page.shareDescription ?? page.description;
   const tall = height >= width;
   const panel = image || style === 'split' ? Math.round((tall ? height : width) * 0.38) : 0;
   const room = width - (tall ? 0 : panel) - PAD * 2;
@@ -23,18 +25,18 @@ async function card(ctx: CardContext, { tag, footer, footerHeight }: Layout): Pr
   const small = tall ? 30 : 24;
   const free = height - (tall ? panel : 0) - PAD * 2 - 72 - footerHeight - 40 - (tag ? 72 : 0);
   const fitTitle = (lines: number, quiet: boolean) =>
-    ctx.fit(page.title, {
+    ctx.fit(heading, {
       width: room,
       sizes: tall ? [96, 80, 68, 56, 48, 40] : [76, 66, 56, 48, 40],
       maxLines: tall ? 5 : 4,
-      maxHeight: free - (page.description ? lines * small * 1.4 + 24 : 0),
+      maxHeight: free - (about ? lines * small * 1.4 + 24 : 0),
       bold: true,
       quiet,
     });
   let title = await fitTitle(panel || tall ? 3 : 2, true);
   if (title.cut) title = await fitTitle(1, false);
-  const description = page.description
-    ? await ctx.fit(page.description, {
+  const description = about
+    ? await ctx.fit(about, {
         width: room,
         sizes: tall ? [40, 34, 30] : [32, 28, 24],
         maxLines: tall || panel ? 4 : 3,
@@ -56,8 +58,8 @@ async function card(ctx: CardContext, { tag, footer, footerHeight }: Layout): Pr
       'div',
       { flexDirection: 'column' },
       tag && h('div', { alignSelf: 'flex-start', marginBottom: 24, padding: '8px 20px', borderRadius: 999, fontSize: 24, fontWeight: 700, backgroundColor: colors.theme, color: colors.onTheme }, h('div', oneLine(room - 40), tag)),
-      h('div', title.style, page.title),
-      description && h('div', { ...description.style, marginTop: 24, color: colors.muted }, page.description),
+      h('div', title.style, heading),
+      description && h('div', { ...description.style, marginTop: 24, color: colors.muted }, about),
     ),
     h('div', { alignItems: 'center', height: footerHeight, fontSize: 26, color: colors.muted }, ...footer(room)),
   );
@@ -79,14 +81,14 @@ async function card(ctx: CardContext, { tag, footer, footerHeight }: Layout): Pr
 }
 
 const brand: CardTemplate = (ctx) =>
-  card(ctx, { footerHeight: 36, footer: (width) => [h('div', oneLine(width), domain(ctx.site.url))] });
+  card(ctx, { footerHeight: 36, footer: (width) => [h('div', oneLine(width), shownAddress(ctx.site.url))] });
 
 const article: CardTemplate = (ctx) => {
   const { page, site } = ctx;
   const date = page.datePublished
-    ? new Intl.DateTimeFormat(site.locale.replace('_', '-'), { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(page.datePublished.slice(0, 10)))
+    ? new Intl.DateTimeFormat(ctx.locale.replace('_', '-'), { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(page.datePublished.slice(0, 10)))
     : undefined;
-  const details = [page.author, date].filter(Boolean).join('  ·  ') || domain(site.url);
+  const details = [page.author, date].filter(Boolean).join('  ·  ') || shownAddress(site.url);
   return card(ctx, { tag: page.tag, footerHeight: 36, footer: (width) => [h('div', oneLine(width), details)] });
 };
 
@@ -94,7 +96,7 @@ const product: CardTemplate = (ctx) => {
   const { page, site, colors } = ctx;
   const price =
     page.price !== undefined && page.currency
-      ? new Intl.NumberFormat(site.locale.replace('_', '-'), { style: 'currency', currency: page.currency, trailingZeroDisplay: 'stripIfInteger' } as Intl.NumberFormatOptions).format(page.price)
+      ? new Intl.NumberFormat(ctx.locale.replace('_', '-'), { style: 'currency', currency: page.currency, trailingZeroDisplay: 'stripIfInteger' } as Intl.NumberFormatOptions).format(page.price)
       : undefined;
   return card(ctx, {
     tag: page.tag,
@@ -103,7 +105,7 @@ const product: CardTemplate = (ctx) => {
       price && h('div', { flexShrink: 0, fontSize: 44, fontWeight: 700, color: colors.text, [ctx.rtl ? 'marginLeft' : 'marginRight']: 28 }, price),
       page.cta
         ? h('div', { padding: '14px 28px', borderRadius: 12, fontWeight: 700, backgroundColor: colors.theme, color: colors.onTheme }, h('div', oneLine(price ? width * 0.55 : width - 56), page.cta))
-        : h('div', oneLine(price ? width * 0.55 : width), domain(site.url)),
+        : h('div', oneLine(price ? width * 0.55 : width), shownAddress(site.url)),
     ],
   });
 };

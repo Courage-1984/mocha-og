@@ -26,13 +26,15 @@ interface FieldProps {
   value: string | number | undefined;
   onChange(value: string): void;
   hint?: string;
-  type?: 'text' | 'url' | 'email' | 'tel' | 'date' | 'number';
+  type?: 'text' | 'url' | 'email' | 'tel' | 'date';
   placeholder?: string;
   area?: boolean;
   error?: string;
   max?: number;
+  /** Show the number keyboard on phones. */
+  decimal?: boolean;
 }
-export function Field({ label, value, onChange, hint, type = 'text', placeholder, area, error, max }: FieldProps) {
+export function Field({ label, value, onChange, hint, type = 'text', placeholder, area, error, max, decimal }: FieldProps) {
   const id = useId();
   const length = String(value ?? '').length;
   const shared = { id, value: value ?? '', placeholder, 'aria-describedby': hint || error ? `${id}-hint` : undefined, 'aria-invalid': error ? true : undefined };
@@ -42,10 +44,25 @@ export function Field({ label, value, onChange, hint, type = 'text', placeholder
         {label}
         {max ? <span class={length > max ? 'count over' : 'count'}>{length}/{max}</span> : null}
       </label>
-      {area ? <textarea {...shared} rows={3} onInput={(e) => onChange(e.currentTarget.value)} /> : <input {...shared} type={type as 'text'} step={type === 'number' ? 'any' : undefined} onInput={(e) => onChange(e.currentTarget.value)} />}
+      {area ? <textarea {...shared} rows={3} onInput={(e) => onChange(e.currentTarget.value)} /> : <input {...shared} type={type as 'text'} inputMode={decimal ? 'decimal' : undefined} onInput={(e) => onChange(e.currentTarget.value)} />}
       {(error || hint) && <p id={`${id}-hint`} class={error ? 'hint bad' : 'hint'}>{error || hint}</p>}
     </div>
   );
+}
+
+/** "12.05", "12,50" and "1,200.50" as people write them. */
+export function parseNumber(text: string): number | undefined {
+  const plain = text.trim().replace(/[\s\u00a0']/g, '');
+  const point = /^\d{1,3}(,\d{3})+(\.\d*)?$/.test(plain) ? plain.replaceAll(',', '') : plain.replace(',', '.');
+  return /^\d+(\.\d*)?$|^\.\d+$/.test(point) ? Number(point) : undefined;
+}
+
+/** Keeps the text as typed, so that "12.0" can still become "12.05". */
+export function NumberField({ label, value, onChange }: { label: string; value: number | '' | undefined; onChange(value: number | ''): void }) {
+  const [text, setText] = useState(String(value ?? ''));
+  useEffect(() => { if ((parseNumber(text) ?? '') !== (value ?? '')) setText(String(value ?? '')); }, [value]);
+  const bad = text.trim() !== '' && parseNumber(text) === undefined;
+  return <Field label={label} value={text} decimal error={bad ? 'Use numbers only, such as 12.50' : undefined} onChange={(t) => { setText(t); onChange(parseNumber(t) ?? ''); }} />;
 }
 
 export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange(v: T): void }) {

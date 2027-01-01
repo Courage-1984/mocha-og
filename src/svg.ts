@@ -48,18 +48,20 @@ export interface ComposeOptions {
   width: number;
   height?: number;
   background?: string;
+  /** Corner radius of the background, in pixels. */
+  radius?: number;
   /** Share of the canvas the logo may fill, 0-1. */
   scale?: number;
 }
 
 /** Centre a logo on a canvas. The result is a standalone SVG. */
-export function compose(svg: Svg, { width, height = width, background, scale = 1 }: ComposeOptions): string {
+export function compose(svg: Svg, { width, height = width, background, radius, scale = 1 }: ComposeOptions): string {
   const w = width * scale;
   const h = height * scale;
   const xmlns = /\bxmlns\s*=/.test(svg.attrs) ? '' : ' xmlns="http://www.w3.org/2000/svg"';
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
-    (background ? `<rect width="${width}" height="${height}" fill="${background}"/>` : '') +
+    (background ? `<rect width="${width}" height="${height}"${radius ? ` rx="${radius}"` : ''} fill="${background}"/>` : '') +
     `<svg ${svg.attrs}${xmlns} x="${(width - w) / 2}" y="${(height - h) / 2}" width="${w}" height="${h}" viewBox="${svg.box.join(' ')}">` +
     `${svg.inner}</svg></svg>`
   );
@@ -85,7 +87,7 @@ function oversized(svg: Svg, options: ComposeOptions): string | undefined {
   const shown = Math.min((width * scale) / svg.box[2], (height * scale) / svg.box[3]);
   if (!svg.inner.includes('<image') || shown >= 1) return undefined;
   const factor = Math.min(1 / shown, 4096 / Math.max(width, height));
-  return compose(svg, { ...options, width: Math.round(width * factor), height: Math.round(height * factor) });
+  return compose(svg, { ...options, width: Math.round(width * factor), height: Math.round(height * factor), ...(options.radius && { radius: options.radius * factor }) });
 }
 
 const drawn = new WeakMap<Svg, Map<string, Pixels>>();

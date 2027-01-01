@@ -37,7 +37,7 @@ describe('inject', () => {
     const c = await config();
 
     const before = await snapshot();
-    expect((await inject(c, dist, { dryRun: true })).changed).toEqual(['about/index.html', 'index.html']);
+    expect((await inject(c, dist, { dryRun: true })).changed).toEqual(['404.html', 'about/index.html', 'index.html']);
     expect(await snapshot()).toEqual(before);
 
     const first = await inject(c, dist);

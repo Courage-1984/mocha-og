@@ -19,6 +19,14 @@ export function decodeHtml(data: Uint8Array): string | undefined {
 }
 export const toBytes = (text: string) => new TextEncoder().encode(text);
 
+/** Short fingerprint that is the same in Node and the browser. Not for security. */
+export function hash(data: Uint8Array | string): string {
+  let h = 0x811c9dc5;
+  const bytes = typeof data === 'string' ? toBytes(data) : data;
+  for (const byte of bytes) h = Math.imul(h ^ byte, 0x01000193);
+  return (h >>> 0).toString(36) + bytes.length.toString(36);
+}
+
 /** Collects non-fatal problems so commands can report them together. */
 export class Report {
   readonly warnings: string[] = [];

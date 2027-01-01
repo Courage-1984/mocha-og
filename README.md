@@ -47,7 +47,7 @@ The default icon set is what current browsers use. `icons: { preset: 'full' }` a
 | `validate` | Check config, page text, JSON-LD and that referenced files exist |
 | `palette <source>` | Print the colours in an SVG, token JSON or Coolors URL |
 
-`inject` keeps tags and files that are already there and tells you about them. Use `--dry-run` to look first, `--replace` to swap existing tags and `--force` to overwrite existing files. Existing JSON-LD is never removed.
+`inject` keeps tags and files that are already there and tells you about them. Files it added earlier are updated, as long as nobody has changed them since. Use `--dry-run` to look first, `--replace` to swap existing tags and `--force` to overwrite existing files. Existing JSON-LD is never removed.
 
 **Run `inject` after every site build.** Most build tools recreate `dist` each time, which removes everything `inject` added. The site still works, so the missing previews and icons are easy to overlook. Make it part of the build command:
 
@@ -116,7 +116,7 @@ Functions are drawn with [Satori](https://github.com/vercel/satori), which suppo
 
 ## Good to know
 
-- Platforms change their cover sizes. The LinkedIn company (4200x700) and Google Business (1024x576) sizes come from third-party guides or convention, not official documentation.
+- Platforms change their cover sizes. LinkedIn's were checked against its own help pages on 1 January 2027. The Google Business size (1024x576) is a convention, not official.
 - Only use configs, templates and logos you trust. Configs run as code.
 
 ## Development

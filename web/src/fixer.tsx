@@ -45,7 +45,7 @@ export function Fixer({ config, files, ready, fail, say }: { config: Draft; file
           <div class="scroll" tabIndex={0} role="region" aria-label="What happens to each page">
             <table>
               <thead><tr><th>Page</th><th>Result</th><th>Details</th></tr></thead>
-              <tbody>{plan.pages.map((p) => <tr key={p.file}><td><code>{p.file}</code></td><td>{STATUS[p.status]}</td><td>{p.reason ? `Because ${p.reason}` : p.kept.length ? `Keeps its own ${p.kept.map((k) => k.replace(/^(meta|link):/, '').replace('jsonld', 'structured data')).join(', ')}` : ''}</td></tr>)}</tbody>
+              <tbody>{plan.pages.map((p) => <tr key={p.file}><td><code>{p.file}</code></td><td>{STATUS[p.status]}</td><td>{p.iconsOnly ? 'Icons only, as it is an error page or hidden from search engines. ' : ''}{p.reason ? `Because ${p.reason}` : p.kept.length ? `Keeps its own ${p.kept.map((k) => k.replace(/^(meta|link):/, '').replace('jsonld', 'structured data')).join(', ')}` : ''}</td></tr>)}</tbody>
             </table>
           </div>
         </>}

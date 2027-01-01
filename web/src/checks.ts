@@ -36,13 +36,28 @@ export function toCheck(warning: string): Check {
   return { text: warning };
 }
 
+/** What the fields are called on screen. */
+const LABELS: Record<string, string> = {
+  path: 'address', url: 'web address', name: 'name', locale: 'language and country', twitter: 'X handle', datePublished: 'published date', dateModified: 'updated date',
+  currency: 'currency', theme: 'main colour', accent: 'accent colour', background: 'background colour', text: 'text colour', sameAs: 'profile links', publicPath: 'folder',
+};
+const RULE_WORDS: [RegExp, string][] = [
+  [/expected "\/"|must start with "\/"/, 'must start with /'],
+  [/expected "@"|must start with "@"/, 'must start with @'],
+];
+
 /** Turn a config error into one line per field. */
 export function toErrors(message: string): Check[] {
   const lines = [...message.matchAll(/✖ (.*?)(?:\n\s*→ at (.*))?(?=\n✖|\n*$)/g)];
   if (!lines.length) return [{ ...toCheck(message), error: true }];
   return lines.map(([, text, path]) => {
     const [top = '', index] = (path ?? '').split(/[.[\]]+/);
-    const where = top === 'pages' && index ? `Page ${Number(index) + 1}, ${path!.split('.').pop()}` : (path ?? '').split('.').pop();
-    return { text: `${where ? `${where[0]!.toUpperCase()}${where.slice(1)}: ` : ''}${text}`, section: PATHS[top], error: true };
+    const last = (path ?? '').replace(/\[\d+\]$/, '').split('.').pop()!;
+    const field = LABELS[last] ?? last;
+    const onPage = top === 'pages' && index ? `Page ${Number(index) + 1}: ` : '';
+    const capital = (s: string) => s && s[0]!.toUpperCase() + s.slice(1);
+    if (/received undefined|Too small/.test(text!)) return { text: `${onPage}${onPage ? 'the' : 'The'} ${field} is empty.`, section: PATHS[top], error: true };
+    const words = RULE_WORDS.find(([rule]) => rule.test(text!))?.[1] ?? text;
+    return { text: `${onPage}${field ? `${onPage ? field : capital(field)}: ` : ''}${words}`, section: PATHS[top], error: true };
   });
 }

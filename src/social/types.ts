@@ -35,7 +35,9 @@ export interface CardContext {
   /** PNG data URI of page.image. */
   image?: string;
   style: CardStyle;
-  /** True when site.locale is written right to left. */
+  /** Language of the page, such as en_ZA. */
+  locale: string;
+  /** True when that language is written right to left. */
   rtl: boolean;
   /** Find the largest size at which text fits. Spread `style` on the element that holds it. */
   fit(text: string, options: FitOptions): Promise<{ style: Record<string, unknown>; height: number; cut: boolean }>;
