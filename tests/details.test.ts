@@ -22,6 +22,9 @@ describe('colours', () => {
   it('ignores the soft, see-through edges of a logo', async () => {
     const source = Buffer.from(drawing(100, 100, '<rect width="100" height="60" fill="#0066cc"/><rect y="60" width="100" height="40" fill="#cc0000" fill-opacity="0.3"/>')).toString();
     expect((await extractColors({ source, color: parseSvg(source) })).map((c) => c.hex)).toEqual(['#0066cc']);
+    // The same in a picture, where the colours have to be counted.
+    files.set('edges.png', new Uint8Array(await sharp(Buffer.from(source), { density: 500 }).resize(600, 600).png().toBuffer()));
+    expect((await extractColors(await loadLogo(await config({ logo: 'edges.png' }), new Report()))).map((c) => c.hex)).toEqual(['#0066cc']);
   });
 
   it('makes even steps from light to dark', () => {
