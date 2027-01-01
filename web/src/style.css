@@ -288,7 +288,7 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8p
   .brand img { width: 28px; height: 28px; }
   header .primary { padding: 0 12px; }
   nav { order: 1; grid-column: 1 / -1; margin: 0; }
-  nav button { flex: 1; }
+  nav button { flex: 1; padding: 0 8px; white-space: nowrap; }
   .menu { justify-self: end; max-width: 100%; }
   .menu > summary { max-width: 100%; padding: 0 10px; }
   .rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

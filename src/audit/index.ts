@@ -1,6 +1,6 @@
 import { attr, fileToPath, redirects, tagsOf, textOf } from '../html/index.js';
 import { imageSize } from '../pixels.js';
-import { toText } from '../util.js';
+import { decodePath, toText } from '../util.js';
 
 /** An error is broken. A warning costs something. A tip is a chance to do better. */
 export type Level = 'error' | 'warning' | 'tip';
@@ -186,7 +186,7 @@ function addressOf(pages: Map<string, string>): string {
       // The page's own path comes off the end, which leaves the folder the site lives in.
       const { origin, pathname } = new URL(href);
       const path = fileToPath(name).replace(/\/$/, '');
-      const shown = decodeURI(pathname).replace(/(index)?(\.html?)?\/?$/i, '');
+      const shown = decodePath(pathname).replace(/(index)?(\.html?)?\/?$/i, '');
       return origin + (shown.endsWith(path) ? shown.slice(0, shown.length - path.length) : '') + '/';
     }
   }
@@ -222,7 +222,7 @@ export async function auditFiles(pages: Map<string, string>, read: (path: string
   const lookup: Lookup = async (url) => {
     const at = new URL(url);
     if (at.origin !== root.origin) return 'unknown';
-    const path = decodeURIComponent(at.pathname);
+    const path = decodePath(at.pathname);
     // Files outside the site's folder belong to another site on the same host.
     if (!path.startsWith(root.pathname)) return 'unknown';
     return (await read(path.slice(root.pathname.length))) ?? 'missing';

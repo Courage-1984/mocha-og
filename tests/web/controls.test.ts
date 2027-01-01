@@ -115,6 +115,7 @@ studio(() => {
     await addLogo();
     await page.getByText('Pages (1)').click();
     await firstPage().locator('summary').first().click();
+    await label('Address on the site').waitFor();
     await openAll('.page');
     const on = (text: string | RegExp) => firstPage().getByLabel(text, typeof text === 'string' ? { exact: true } : {});
     const fill = async (values: [string | RegExp, string][]) => { for (const [name, value] of values) await on(name).fill(value); };
@@ -269,9 +270,10 @@ studio(() => {
     await button('Go to the studio').click();
     await addLogo();
     await button('Check and fix').click();
+    // The page is still there, and now it can be fixed.
+    await page.getByRole('heading', { name: 'With mocha-og' }).waitFor();
     const site = zipSync({ 'index.html': strToU8(html('Home', '<meta property="og:title" content="Mine">')), '404.html': strToU8(html('Gone')), 'old.html': strToU8('<!doctype html><meta http-equiv="refresh" content="0;url=/"><title>Old</title>'), 'favicon.svg': strToU8('theirs'), 'icon-192.png': strToU8('a'), 'icon-512.png': strToU8('b'), 'apple-touch-icon.png': strToU8('c'), 'sitemap.xml': strToU8('<urlset/>') });
     await label('Add HTML files or a zip of your site').setInputFiles(file('site.zip', site));
-    await page.getByRole('heading', { name: 'With mocha-og' }).waitFor();
     await picker().selectOption('404.html');
     await page.getByText('only its icon matters').first().waitFor();
     await page.getByText("Kept the site's own sitemap.xml").waitFor();

@@ -17,6 +17,14 @@ export function decodeHtml(data: Uint8Array): string | undefined {
     return undefined;
   }
 }
+/** The readable form of a path. One with broken % codes stays as it is. */
+export function decodePath(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
 export const toBytes = (text: string) => new TextEncoder().encode(text);
 
 /** Short fingerprint that is the same in Node and the browser. Not for security. */

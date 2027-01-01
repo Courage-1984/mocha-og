@@ -5,8 +5,9 @@ import demoLogo from '../../examples/demo/logo.svg?url';
 import markUrl from '../logo.svg?url';
 import { toCheck, toErrors, type Check, type Section } from './checks.js';
 import { call, syncFiles } from './client.js';
-import { Site } from './site.js';
+import { Site, type Added } from './site.js';
 import { blankProject, catchUp, deleteProject, forgetful, isBlank, isNewerElsewhere, lastId, listProjects, ready, rememberId, saveProject, setReminded, wasReminded, type Project } from './projects.js';
+import { cardPath } from '../../src/social/sizes.js';
 import type { Draft, Preview } from './protocol.js';
 import { AllFiles, Checks, Code, Previews } from './results.js';
 import { logoSpec, Settings } from './settings.js';
@@ -53,9 +54,13 @@ function App() {
   const [view, setView] = useState<View>('previews');
   const [mode, setMode] = useState<'studio' | 'html'>('studio');
   const [page, setPage] = useState(0);
+  /** The page to draw first. Changes when someone goes to one whose card is not ready yet. */
+  const [first, setFirst] = useState(0);
   /** On small screens only one of the two is shown. */
   const [pane, setPane] = useState<'settings' | 'results'>('results');
   const [focus, setFocus] = useState<{ section: Section; at: number }>();
+  /** Pages added under Check and fix. Kept here, as people go to the studio and come back. */
+  const [site, setSite] = useState<Added>();
   const [toast, setToast] = useState<{ text: string; bad?: boolean; undo?: () => void }>();
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(true);
@@ -109,9 +114,14 @@ function App() {
     if (!hasLogo) { setPreview(undefined); setErrors([]); return; }
     let current = true;
     const show = (p?: Preview) => { if (current && p) { setPreview(p); setErrors([]); } };
-    const timer = setTimeout(() => call('preview', { config }, show).then(show, (e) => current && setErrors(toErrors(e.message))), 250);
+    const timer = setTimeout(() => call('preview', { config, page: first }, show).then(show, (e) => current && setErrors(toErrors(e.message))), 250);
     return () => { current = false; clearTimeout(timer); };
-  }, [config, project?.files, hasLogo]);
+  }, [config, project?.files, hasLogo, first]);
+
+  useEffect(() => {
+    const shown = config.pages?.[page];
+    if (preview && shown && !preview.files[`public/${cardPath(shown)}`]) setFirst(page);
+  }, [page, preview]);
 
   useEffect(() => {
     if (!toast) return;
@@ -132,10 +142,7 @@ function App() {
   const say = (text: string) => setToast({ text });
   const fail = (text: string) => setToast({ text, bad: true });
   const change = (edit: (p: Project) => Project) => setProject((p) => edit(p!));
-  const set = (path: string, value: unknown) => change((p) => {
-    const config = path.startsWith('logo.') ? { ...p.config, logo: logoSpec(p.config) } : p.config;
-    return { ...p, config: withPath(config, path.split('.'), value) };
-  });
+  const set = (path: string, value: unknown) => change((p) => ({ ...p, config: withPath(p.config, path.split('.'), value) }));
   const attach = (path: string | string[], folder: string, file: { name: string; data: Uint8Array }) => change((p) => {
     // A number keeps two different files with one name apart.
     const [, stem, ext = ''] = /^(.*?)(\.[^.]+)?$/.exec(file.name.split('/').pop()!)!;
@@ -158,8 +165,9 @@ function App() {
   const show = (next: Project) => { setToast(undefined); setPreview(undefined); setErrors([]); setPage(0); setBehind(false); setProject(next); };
   /** Switch project. The last edit may be younger than the pause before saving, so save it first. */
   const open = (next: Project) => { if (!behind) save(); show(next); };
-  const loadNewer = () => void catchUp(project.id).then((newer) => { if (newer) show((kept.current = newer)); else setBehind(false); }, () => fail('That version could not be read.'));
-  const keepMine = () => void catchUp(project.id).then(() => { kept.current = undefined; setBehind(false); }, () => setBehind(false));
+  const loadNewer = () => void catchUp(project.id).then((newer) => { if (newer) show((kept.current = newer)); else keepMine(); }, () => fail('That version could not be read.'));
+  /** Forgetting what was saved makes the next save happen, also without an edit. */
+  const keepMine = () => { kept.current = undefined; void catchUp(project.id).then(() => setBehind(false), () => setBehind(false)); };
   const tryDemo = async () => {
     const data = new Uint8Array(await (await fetch(demoLogo)).arrayBuffer());
     change((p) => ({ ...p, name: 'Example', config: { ...DEMO, logo: { src: 'logo/logo.svg' } }, files: { 'logo/logo.svg': data } }));
@@ -224,8 +232,9 @@ function App() {
         </details>
         <button type="button" class="primary" disabled={!usable || busy} onClick={() => void pack()}>{busy ? 'Preparing…' : <>Download<span class="rest"> everything</span></>}</button>
       </header>
-      {warn && <div class="remind" role="note"><p><b>Keep a copy of this project.</b> This browser can delete what websites save after about a week without a visit.</p><div class="row"><button type="button" disabled={busy} onClick={() => void exportProject()}>Export it now</button><button type="button" class="quiet" onClick={remind}>Hide this</button></div></div>}
-      {mode === 'html' ? <Site config={config} files={project.files} ready={usable} fail={fail} say={say} toStudio={() => setMode('studio')} /> : (
+      {!saved && !isBlank(project) && <div class="remind" role="alert"><p><b>This project is not being saved.</b> This browser is out of room or does not let the page save. Export a copy before you close the page.</p><button type="button" disabled={busy} onClick={() => void exportProject()}>Export it now</button></div>}
+      {warn && saved && <div class="remind" role="note"><p><b>Keep a copy of this project.</b> This browser can delete what websites save after about a week without a visit.</p><div class="row"><button type="button" disabled={busy} onClick={() => void exportProject()}>Export it now</button><button type="button" class="quiet" onClick={remind}>Hide this</button></div></div>}
+      {mode === 'html' ? <Site site={site} setSite={setSite} config={config} files={project.files} ready={usable} fail={fail} say={say} toStudio={() => setMode('studio')} /> : (
         <main class={hasLogo ? `studio show-${pane}` : ''}>
           {hasLogo && <h1 class="sr">mocha-og studio</h1>}
           {hasLogo && <Settings config={project.config} files={project.files} preview={preview} focus={focus} set={set} attach={attach} remove={remove} fail={fail} />}

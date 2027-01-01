@@ -1,3 +1,4 @@
+import { decodePath } from '../util.js';
 import { pageKey } from '../config/key.js';
 import type { Page } from '../config/schema.js';
 
@@ -20,7 +21,7 @@ export const BANNERS: Record<string, { width: number; height: number; safe: { wi
 /** Web address as people would say it, with the folder when the site lives in one. */
 export function shownAddress(url: string): string {
   const { host, pathname } = new URL(url);
-  return decodeURI(host.replace(/^www\./, '') + pathname.replace(/\/$/, ''));
+  return decodePath(host.replace(/^www\./, '') + pathname.replace(/\/$/, ''));
 }
 
 /** "/blog/hello" -> "blog/hello", "/" -> "index". */

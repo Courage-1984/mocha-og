@@ -1,4 +1,5 @@
 import type { Pixels } from '../../src/platform/index.js';
+import { MochaError } from '../../src/util.js';
 
 type MakeCanvas = (width: number, height: number) => OffscreenCanvas | HTMLCanvasElement;
 
@@ -9,10 +10,10 @@ const MAX_CANVAS = 16_000_000;
 /** Decode a picture to straight RGBA, on whichever kind of canvas is at hand. */
 export async function toPixels(blob: Blob, canvas: MakeCanvas): Promise<Pixels> {
   const bitmap = await createImageBitmap(blob).catch(() => {
-    throw new Error('the picture is damaged');
+    throw new MochaError('the picture is damaged');
   });
   const area = bitmap.width * bitmap.height;
-  if (area > MAX_PIXELS) throw new Error('the picture is larger than 50 megapixels');
+  if (area > MAX_PIXELS) throw new MochaError('the picture is larger than 50 megapixels');
   const [width, height] = [bitmap.width, bitmap.height].map((n) => Math.floor(n * Math.min(1, Math.sqrt(MAX_CANVAS / area)))) as [number, number];
   const context = canvas(width, height).getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
   context.imageSmoothingQuality = 'high';

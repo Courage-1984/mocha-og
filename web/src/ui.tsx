@@ -138,7 +138,7 @@ interface DropProps {
   onFiles(files: { name: string; data: Uint8Array }[]): void;
   onError(message: string): void;
   children?: ComponentChildren;
-  class?: string;
+  class: string;
 }
 export function Drop({ label, accept, multiple, limitMb, onFiles, onError, children, class: className }: DropProps) {
   const [over, setOver] = useState(false);
@@ -152,7 +152,7 @@ export function Drop({ label, accept, multiple, limitMb, onFiles, onError, child
   };
   return (
     <label
-      class={`drop ${over ? 'over' : ''} ${className ?? ''}`}
+      class={`drop ${over ? 'over' : ''} ${className}`}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); void take(e.dataTransfer?.files); }}

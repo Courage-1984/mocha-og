@@ -17,8 +17,8 @@ function watch() {
     return `${el.tagName.toLowerCase()} ${group}${plain}`;
   };
   const note = (key: string, names: string[]) => sessionStorage.setItem(key, JSON.stringify([...new Set([...JSON.parse(sessionStorage.getItem(key) ?? '[]'), ...names])]));
-  // Leaves out links to other sites, and buttons while they are busy.
-  const look = () => note('controls-there', [...document.querySelectorAll(CONTROLS)].filter((el) => !/^https?:/.test(el.getAttribute('href') ?? '')).map(name).filter((n) => !n.endsWith('…')));
+  // Leaves out links to other sites, buttons while they are busy, and anything whose text has not arrived yet.
+  const look = () => note('controls-there', [...document.querySelectorAll(CONTROLS)].filter((el) => !/^https?:/.test(el.getAttribute('href') ?? '')).map(name).filter((n) => !/(…|^\w+ )$/.test(n)));
   const use = (e: Event) => {
     const el = (e.target as Element).closest?.(CONTROLS);
     if (el) note('controls-used', [name(el)]);

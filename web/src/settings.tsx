@@ -80,10 +80,12 @@ function PageForm({ index, p }: { index: number; p: SettingsProps }) {
   const text = (key: string, label: string, extra: object = {}) => <Field label={label} value={page[key]} onChange={(v) => set(key, v)} {...extra} />;
   const sold = page.type === 'product' || page.type === 'service' || page.type === 'app';
   const faq: { question: string; answer: string }[] = page.faq ?? [];
+  // A large site has hundreds of pages, so only those that were opened get their fields.
+  const [opened, setOpened] = useState(false);
   return (
-    <details class="page">
+    <details class="page" onToggle={() => setOpened(true)}>
       <summary>{page.title || 'Untitled page'} <code>{page.path || '/'}</code></summary>
-      <div class="body">
+      {opened && <div class="body">
         {text('path', 'Address on the site', { placeholder: '/about', hint: 'The part after your domain, starting with /' })}
         {text('title', 'Title', { max: 60 })}
         {text('description', 'Description', { area: true, max: 160 })}
@@ -128,14 +130,14 @@ function PageForm({ index, p }: { index: number; p: SettingsProps }) {
           <button type="button" disabled={index === count - 1} onClick={() => move(index + 1)}>Move down</button>
           <button type="button" class="quiet" onClick={() => p.remove(`Removed ${page.title || 'the page'}.`, 'pages', index)}>Remove page</button>
         </div>
-      </div>
+      </div>}
     </details>
   );
 }
 
 export function Settings(p: SettingsProps) {
   const { config, preview, set, fail } = p;
-  const { site = {}, organization: org = {}, social = {} } = config;
+  const { site, organization: org = {}, social = {} } = config;
   const [link, setLink] = useState('');
   const palette = preview?.palette;
   const ratio = palette ? contrast(palette.text, palette.background) : 0;

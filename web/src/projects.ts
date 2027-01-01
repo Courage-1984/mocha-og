@@ -42,7 +42,7 @@ export async function saveProject(project: Project): Promise<boolean> {
     const now: IDBRequest<Stored | undefined> = store.get(project.id);
     now.onsuccess = () => {
       const saves = now.result?.saves ?? 0;
-      done = !now.result || saves === (seen.get(project.id) ?? 0);
+      done = !now.result || saves === seen.get(project.id);
       if (!done) return;
       store.put({ ...project, saves: saves + 1 } satisfies Stored);
       seen.set(project.id, saves + 1);
@@ -55,7 +55,7 @@ const stored = (id: string) => run<Stored | undefined>('readonly', (s) => s.get(
 /** Whether another tab saved this project after this tab last read or saved it. */
 export const isNewerElsewhere = async (id: string) => {
   const now = await stored(id);
-  return Boolean(now) && (now!.saves ?? 0) !== (seen.get(id) ?? 0);
+  return Boolean(now) && (now!.saves ?? 0) !== seen.get(id);
 };
 /** The saved version. From here on this tab may save over it. */
 export const catchUp = async (id: string) => {

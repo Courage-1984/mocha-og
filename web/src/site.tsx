@@ -10,7 +10,7 @@ const STATUS = { change: 'Will change', same: 'Already up to date', skipped: 'Le
 const LEVELS: Record<Level, string> = { error: 'Broken', warning: 'Worth fixing', tip: 'Tip' };
 const ORDER: Level[] = ['error', 'warning', 'tip'];
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const problems = (page?: PageAudit) => page?.findings.filter((f) => f.level !== 'tip').length ?? 0;
+const problems = (page: PageAudit) => page.findings.filter((f) => f.level !== 'tip').length;
 
 function Findings({ list, none }: { list: Finding[]; none: string }) {
   if (!list.length) return <p>{none}</p>;
@@ -28,11 +28,11 @@ function Look({ title, page, after }: { title: string; page: PageAudit; after: b
   useEffect(() => {
     let live = true;
     setPictures(undefined);
-    call('sitePictures', { name: page.name, after }).then((p) => live && setPictures(p), () => live && setPictures({}));
+    void call('sitePictures', { name: page.name, after }).then((p) => live && setPictures(p));
     return () => { live = false; };
   }, [page, after]);
   const { facts } = page;
-  const host = URL.canParse(page.url) ? new URL(page.url).host : '';
+  const { host } = new URL(page.url);
   const missing = !facts.image ? 'No picture' : pictures && !pictures.image ? 'This picture is not among the files you added' : undefined;
   return (
     <section class="look-at">
@@ -45,8 +45,9 @@ function Look({ title, page, after }: { title: string; page: PageAudit; after: b
   );
 }
 
-export function Site({ config, files, ready, fail, say, toStudio }: { config: Draft; files: Files; ready: boolean; fail(m: string): void; say(m: string): void; toStudio(): void }) {
-  const [site, setSite] = useState<{ pages: number; others: number }>();
+/** How many pages and other files were added. The engine keeps the files themselves. */
+export type Added = { pages: number; others: number } | undefined;
+export function Site({ config, files, ready, site, setSite, fail, say, toStudio }: { config: Draft; files: Files; ready: boolean; site: Added; setSite(site: Added): void; fail(m: string): void; say(m: string): void; toStudio(): void }) {
   const [report, setReport] = useState<SiteReport>();
   const [name, setName] = useState('');
   const [pasted, setPasted] = useState('');
@@ -60,7 +61,7 @@ export function Site({ config, files, ready, fail, say, toStudio }: { config: Dr
       if (!live) return;
       setReport(r);
       setName((now) => (r.before.pages.some((p) => p.name === now) ? now : ([...r.before.pages].sort((a, b) => problems(b) - problems(a))[0]?.name ?? '')));
-    }, (e) => live && fail(e.message));
+    }, (e) => { if (live) { setSite(undefined); fail(e.message); } });
     return () => { live = false; };
   }, [site, mode, ready, ready && files, ready && JSON.stringify(config)]);
 
@@ -82,14 +83,14 @@ export function Site({ config, files, ready, fail, say, toStudio }: { config: Dr
   const page = before?.pages.find((p) => p.name === name);
   const fixed = after?.pages.find((p) => p.name === name);
   const changes = plan?.pages.filter((p) => p.status === 'change').length ?? 0;
-  const total = (level: Level, list = before) => (list ? [...list.findings, ...list.pages.flatMap((p) => p.findings)].filter((f) => f.level === level).length : 0);
+  const total = (level: Level, list: SiteReport['before']) => [...list.findings, ...list.pages.flatMap((p) => p.findings)].filter((f) => f.level === level).length;
   return (
     <main class="fixer">
       <h1>Check and fix your site</h1>
       <p class="wide">Add your pages to see how they look today when someone shares them, and what is wrong. With your logo in the studio you also get them back fixed. Everything is read in your browser and never uploaded.</p>
       <div class="ways">
         <Drop class="main" multiple limitMb={150} label="Add HTML files or a zip of your site" accept=".html,.htm,.zip" onError={fail} onFiles={(f) => void load(f)} />
-        <form class="field" onSubmit={(e) => { e.preventDefault(); if (pasted.trim()) void load([{ name: 'index.html', data: toBytes(pasted) }]); }}>
+        <form class="field" onSubmit={(e) => { e.preventDefault(); void load([{ name: 'index.html', data: toBytes(pasted) }]); }}>
           <label for="pasted">Or paste the HTML of one page</label>
           <textarea id="pasted" rows={4} spellcheck={false} value={pasted} placeholder="<!doctype html>" onInput={(e) => setPasted(e.currentTarget.value)} />
           <button disabled={!pasted.trim()}>Check this page</button>
@@ -106,7 +107,7 @@ npm link
 mocha-og check https://example.com`}</pre>
         <p class="hint">Without it, open the page in your browser, view its source, and paste that in the box above.</p>
       </details>
-      {site && <p role="status"><b>{count(site.pages, 'page')}{site.others ? ` and ${count(site.others, 'other file')}` : ''}.</b> {before ? `${total('error')} broken, ${total('warning')} worth fixing, ${count(total('tip'), 'tip')}.` : 'Checking…'}</p>}
+      {site && <p role="status"><b>{count(site.pages, 'page')}{site.others ? ` and ${count(site.others, 'other file')}` : ''}.</b> {before ? `${total('error', before)} broken, ${total('warning', before)} worth fixing, ${count(total('tip', before), 'tip')}.` : 'Checking…'}</p>}
       {before && page && <>
         {before.pages.length > 1 && (
           <div class="field picker">

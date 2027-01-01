@@ -54,7 +54,7 @@ export function toErrors(message: string): Check[] {
   const lines = [...message.matchAll(/✖ (.*?)(?:\n\s*→ at (.*))?(?=\n✖|\n*$)/g)];
   if (!lines.length) return [{ ...toCheck(message), error: true }];
   return lines.map(([, text, path]) => {
-    const [top = '', index] = (path ?? '').split(/[.[\]]+/);
+    const [top, index] = (path ?? '').split(/[.[\]]+/) as [string, string?];
     const last = (path ?? '').replace(/\[\d+\]$/, '').split('.').pop()!;
     const field = LABELS[last] ?? last;
     const onPage = top === 'pages' && index ? `Page ${Number(index) + 1}: ` : '';

@@ -2,6 +2,7 @@ import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import resvgUrl from '@resvg/resvg-wasm/index_bg.wasm?url';
 import fontToolUrl from 'harfbuzzjs/dist/harfbuzz-subset.wasm?url';
 import { setPlatform, type Pixels } from '../../src/platform/index.js';
+import { MochaError } from '../../src/util.js';
 import { toJpeg, toPixels } from './decode.js';
 import { encodePng } from './png.js';
 
@@ -71,7 +72,7 @@ setPlatform({
   },
   async decode(data) {
     const format = sniff(data);
-    if (!format) throw new Error('use a PNG, WebP or JPEG picture');
+    if (!format) throw new MochaError('use a PNG, WebP or JPEG picture');
     const blob = new Blob([data as BlobPart], { type: `image/${format}` });
     const pixels = offscreen ? await toPixels(blob, canvas) : (await askPage({ decode: blob })).pixels!;
     return { ...pixels, format };

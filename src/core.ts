@@ -12,7 +12,7 @@ import { imageSize } from './pixels.js';
 import { platform } from './platform/index.js';
 import { previewHtml } from './preview.js';
 import { buildSocial, cardVersion, pageSlug } from './social/index.js';
-import { MochaError, Report, toText } from './util.js';
+import { decodePath, MochaError, Report, toText } from './util.js';
 
 export type HtmlFiles = Map<string, string>;
 
@@ -112,7 +112,7 @@ export async function check(config: Config, report: Report, read: (name: string)
   const errors = new Set<string>();
   const palette = await resolvePalette(config, await loadLogo(config, report), report);
   const checkFile = async (url: string, from: string, size?: string) => {
-    const path = decodeURI(new URL(url, config.site.url).pathname);
+    const path = decodePath(new URL(url, config.site.url).pathname);
     const name = path.startsWith(config.publicPath) ? path.slice(config.publicPath.length) : path;
     const data = await read(name);
     if (!data) return void errors.add(`${from} refers to missing file ${path}`);

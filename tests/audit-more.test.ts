@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { auditFiles } from '../src/audit/index.js';
 import { checkAddress, checkFolder, describeAudit } from '../src/cli/check.js';
-import { flat } from './helpers/engine.js';
+import { flat, make } from './helpers/engine.js';
 
 const html = (head: string, lang = ' lang="en"') => `<!doctype html>\n<html${lang}>\n<head>\n${head}\n</head>\n<body></body>\n</html>\n`;
 const DESCRIPTION = '<meta name="description" content="A good page.">';
@@ -65,6 +65,13 @@ describe('rules', () => {
     expect(await url('<meta property="og:url" content="https://b.example/about">')).toBe('https://b.example/about');
     expect(await url('<link rel="canonical" href="https://c.example/other-name">')).toBe('https://c.example/about');
     for (const odd of ['<link rel="canonical" href="/about">', '<link rel="canonical" href="https://[">', '']) expect(await url(odd)).toBe('https://your-site.example/about');
+  });
+
+  it('copes with addresses that hold broken codes', async () => {
+    expect(await found(GOOD.replace('share.png', '%E0%A4%A.png'))).toEqual(['error: The share image does not exist: https://a.example/%E0%A4%A.png']);
+    expect((await audit({ 'index.html': html('<link rel="canonical" href="https://a.example/%E0%A4%A">') })).pages[0]!.url).toBe('https://a.example/%E0%A4%A/');
+    const made = await make({ site: { name: 'S', url: 'https://a.example/%E0%A4%A' }, social: { banners: false, square: false }, pages: [{ path: '/', title: 'T' }] }, 'og/index.png');
+    expect(made.file('og/index.png').length).toBeGreaterThan(1000);
   });
 
   it('does not judge files outside the folder of the site', async () => {

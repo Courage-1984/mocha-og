@@ -9,7 +9,7 @@ import { platform } from '../../src/platform/index.js';
 import { auditFiles, type SiteAudit } from '../../src/audit/index.js';
 import { fileToPath, isSiteFile, ourCards } from '../../src/html/index.js';
 import { fitSiteFiles, looksOurs, siteFiles } from '../../src/meta/sitefiles.js';
-import { decodeHtml, hash, MochaError, Report, toBytes, toText } from '../../src/util.js';
+import { decodeHtml, decodePath, hash, MochaError, Report, toBytes, toText } from '../../src/util.js';
 import type { Made } from '../../src/output.js';
 import { answered, cleanPath, files, ready } from './platform.js';
 import { STALE } from './protocol.js';
@@ -71,17 +71,25 @@ function build(config: Config, report: Report, { only, stop }: { only?: (name: s
   });
 }
 
-async function preview(id: number, draft: Draft): Promise<Preview | undefined> {
+async function preview(id: number, draft: Draft, page: number): Promise<Preview | undefined> {
   await pause(); // Let newer requests arrive first.
   if (id !== latest) return undefined;
   const config = await resolveConfig(draft, '');
-  const first = new Set(['favicon.svg', 'icon-192.png', 'icon-512-maskable.png', 'apple-touch-icon.png', 'social/avatar.png', ...config.pages.map((page) => cardPath(page))]);
-  const covers = new Set(Object.keys(BANNERS).map((name) => `social/${name}.png`));
+  const keyOf = keysOf(config);
+  const shown = config.pages[Math.min(page, config.pages.length - 1)];
+  const covers = Object.keys(BANNERS).map((name) => `social/${name}.png`);
+  const cards = config.pages.map((page) => cardPath(page));
+  // What is on screen comes first, with everything that is still right from last time. Then the covers, then the cards of other pages.
+  const wanted = new Set(['favicon.svg', 'icon-192.png', 'icon-512-maskable.png', 'apple-touch-icon.png', 'social/avatar.png', ...(shown ? [cardPath(shown)] : [])]);
+  for (const name of [...covers, ...cards]) if (cache.get(name)?.key === keyOf(name)) wanted.add(name);
+  const steps = [[], covers, cards].filter((names, i) => !i || names.some((name) => !wanted.has(name)));
   const colors = await extractColors(await loadLogo(config, new Report()));
   try {
-    for (const done of [false, true]) {
+    for (const names of steps) {
+      names.forEach((name) => wanted.add(name));
+      const done = names === steps.at(-1);
       const report = new Report();
-      const { files: made, palette } = await build(config, report, { only: (name) => first.has(name) || (done && covers.has(name)), stop: () => id !== latest });
+      const { files: made, palette } = await build(config, report, { only: (name) => wanted.has(name), stop: () => id !== latest });
       const reply: Preview = { files: Object.fromEntries([...made].filter(([name]) => name !== 'preview.html')), palette, warnings: report.warnings, colors, done };
       if (done) return reply;
       post({ id, partial: true, result: reply });
@@ -162,7 +170,7 @@ const handlers: { [K in Kind]: (payload: Requests[K]['in'], id: number) => Promi
       hashes.set(path, hash(data));
     }
   },
-  preview: ({ config }, id) => preview(id, config),
+  preview: ({ config, page }, id) => preview(id, config, page),
   async all({ config }) {
     const report = new Report();
     const asked = latest;
@@ -189,6 +197,8 @@ const handlers: { [K in Kind]: (payload: Requests[K]['in'], id: number) => Promi
     return { pages, others: site.size - pages };
   },
   async auditSite({ config, replace }) {
+    // After a crash the engine starts empty.
+    if (!site.size) throw new MochaError('Add your pages again.');
     looked.before = await audit(site);
     looked.after = looked.files = undefined;
     if (!config) return { before: looked.before };
@@ -216,7 +226,7 @@ const handlers: { [K in Kind]: (payload: Requests[K]['in'], id: number) => Promi
     const found = (address?: string) => {
       if (!address || !page || !files) return undefined;
       // The part of the address after the site's folder is the name of the file.
-      const path = decodeURIComponent(new URL(address).pathname);
+      const path = decodePath(new URL(address).pathname);
       const folder = new URL(page.url).pathname.slice(0, new URL(page.url).pathname.length - encodeURI(fileToPath(name).slice(1)).length);
       const file = new URL(address).origin === new URL(page.url).origin && path.startsWith(folder) ? path.slice(folder.length) : '';
       const data = files.get(file);
@@ -268,7 +278,7 @@ onmessage = ({ data }: MessageEvent<Message>) => {
       post({ id, result: await (handlers[kind] as (p: unknown, id: number) => Promise<unknown>)(payload, id) });
     } catch (e) {
       if (!(e instanceof MochaError || e instanceof Stale)) console.error(e);
-      post({ id, error: (e as Error).message || String(e), broken: e instanceof WebAssembly.RuntimeError });
+      post({ id, error: (e as Error).message, broken: e instanceof WebAssembly.RuntimeError });
     }
   });
 };

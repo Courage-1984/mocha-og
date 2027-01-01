@@ -14,7 +14,7 @@ export interface Preview {
   warnings: string[];
   /** Colours found in the logo, most used first. */
   colors: { hex: string; share: number }[];
-  /** False while covers are still being drawn. */
+  /** False while there is more to draw: covers, and the cards of other pages. */
   done: boolean;
 }
 
@@ -39,7 +39,8 @@ export interface SitePictures {
 
 export interface Requests {
   files: { in: { files: Files }; out: void };
-  preview: { in: { config: Draft }; out: Preview | undefined };
+  /** `page` is the one on screen, which is drawn first. */
+  preview: { in: { config: Draft; page: number }; out: Preview | undefined };
   all: { in: { config: Draft }; out: { files: Files; warnings: string[] } };
   pack: { in: { config: Draft }; out: Uint8Array };
   size: { in: { data: Uint8Array }; out: { width: number; height: number } };
