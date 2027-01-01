@@ -9,7 +9,7 @@ import { planInject } from '../src/core.js';
 import { loadLogo, lostOn, themedFavicon } from '../src/logo.js';
 import { buildHead } from '../src/meta/head.js';
 import { BANNERS, shownAddress } from '../src/social/sizes.js';
-import { compose, parseSvg, rasterize } from '../src/svg.js';
+import { compose, drawPixels, parseSvg, rasterize } from '../src/svg.js';
 import { Report } from '../src/util.js';
 
 const palette = { theme: '#112233', accent: '#445566', background: '#ffffff', text: '#0a0a0a' };
@@ -164,4 +164,16 @@ describe('version 0.2 audit', () => {
     expect(BANNERS['linkedin-company']).toMatchObject({ width: 1512, height: 256 });
     expect([shownAddress('https://www.a.example/'), shownAddress('https://u.example/repo/')]).toEqual(['a.example', 'u.example/repo']);
   });
+
+  it('resizes a PNG logo onto a background without specks along its edges', () =>
+    sandbox(async (dir) => {
+      const cream = [0xf0, 0xe6, 0xd6];
+      await writeFile(join(dir, 'l.png'), await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="700"><path d="M450 0 900 350 450 700 0 350z" fill="#f0e6d6"/></svg>')).png().toBuffer());
+      const logo = await loadLogo(await resolveConfig({ site, logo: 'l.png' }, dir), new Report());
+      for (const width of [1024, 180]) {
+        const { data } = drawPixels(logo.color, { width, background: '#ffffff', scale: 0.8 });
+        // Every pixel is the logo, the white behind it, or a blend of the two.
+        for (let i = 0; i < data.length; i++) if (i % 4 < 3 && data[i]! < cream[i % 4]! - 2) throw new Error(`speck ${data[i]} at ${i} of ${width}`);
+      }
+    }));
 });

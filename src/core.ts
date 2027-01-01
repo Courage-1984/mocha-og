@@ -8,6 +8,7 @@ import { basePath, pageUrl } from './meta/urls.js';
 import { Output, type OutputOptions } from './output.js';
 import { exportTokens, resolvePalette, type Palette } from './palette/index.js';
 import { pngSize } from './pixels.js';
+import { platform } from './platform/index.js';
 import { previewHtml } from './preview.js';
 import { buildSocial, cardVersion, pageSlug } from './social/index.js';
 import { MochaError, Report, toText } from './util.js';
@@ -30,6 +31,11 @@ export async function generate(input: Config, report: Report, options: OutputOpt
   const out = new Output(config, report, options);
   await buildIcons(config, logo, palette, out);
   await buildSocial(config, logo, palette, out, report);
+  try {
+    await out.run();
+  } finally {
+    await platform().close?.();
+  }
   for (const page of config.pages) {
     validatePage(config, page, report);
     out.write(`head/${pageSlug(page.path)}.html`, `${buildHead(config, page, palette).map((t) => t.html).join('\n')}\n`);

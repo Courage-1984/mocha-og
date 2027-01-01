@@ -8,7 +8,9 @@ import { BANNERS, cardPath } from '../../src/social/index.js';
 import { platform } from '../../src/platform/index.js';
 import { isSiteFile, ourCards } from '../../src/html/index.js';
 import { decodeHtml, hash, MochaError, Report, toBytes, toText } from '../../src/util.js';
+import type { Made } from '../../src/output.js';
 import { cleanPath, decoded, files, ready } from './platform.js';
+import { STALE } from './protocol.js';
 import type { Draft, Files, Kind, Message, Preview, Reply, Requests } from './protocol.js';
 import { unzip, zip } from './zip.js';
 
@@ -20,54 +22,70 @@ const pause = () => new Promise((done) => setTimeout(done));
 const hashes = new Map<string, string>();
 let latest = 0;
 
-/** Drawn previews with the settings that went into them, so only changed ones are drawn again. */
-const cache = new Map<string, { key: string; data: Uint8Array; warnings: string[] }>();
+/** Every picture drawn so far with the settings that went into it, shared by previews, the file list and downloads. */
+const cache = new Map<string, { key: string; made: Made }>();
+
+/** Everything that can change how a file looks, as text. Only files whose text changed are drawn again. */
+function keysOf(config: Config): (name: string) => string {
+  const { pages, social, site, logo, palette, colors, overrides, icons } = config;
+  const base = [[...files.keys()].map((name) => [name, hashes.get(name)]), logo, palette, colors, overrides];
+  const { banners: _, square: __, tagline, ...look } = social;
+  const byCard = new Map(pages.map((page) => [cardPath(page), page]));
+  for (const name of cache.keys()) if (name.startsWith('og/') && !byCard.has(name.replace(/-square\.png$/, '.png'))) cache.delete(name);
+  const icon = JSON.stringify([base, icons]);
+  const cover = JSON.stringify([base, look, site, tagline]);
+  return (name) => {
+    if (name.startsWith('og/')) return JSON.stringify([base, look, site, byCard.get(name) ?? byCard.get(name.replace(/-square\.png$/, '.png'))]);
+    return name.startsWith('social/') ? cover : icon;
+  };
+}
+
+/** Thrown when a newer request has made this one pointless. */
+class Stale extends Error {
+  override message = STALE;
+}
+
+let rested = 0;
+function build(config: Config, report: Report, { only, stop }: { only?: (name: string) => boolean; stop?: () => boolean } = {}) {
+  const keyOf = keysOf(config);
+  return generate(config, report, {
+    only,
+    async keep(name, make) {
+      const key = keyOf(name);
+      const known = cache.get(name);
+      if (known?.key === key) return known.made;
+      const made = await make();
+      cache.set(name, { key, made });
+      return made;
+    },
+    // Messages only arrive between tasks, so make room for them now and then.
+    async pause() {
+      if (performance.now() - rested > 16) {
+        await pause();
+        rested = performance.now();
+      }
+      if (stop?.()) throw new Stale();
+    },
+  });
+}
 
 async function preview(id: number, draft: Draft): Promise<Preview | undefined> {
   await pause(); // Let newer requests arrive first.
   if (id !== latest) return undefined;
   const config = await resolveConfig(draft, '');
-  const { pages, social, site, logo, palette: source, colors, overrides } = config;
-  const base = [[...files.keys()].map((name) => [name, hashes.get(name)]), logo, source, colors, overrides];
-  const { banners, tagline, ...cards } = social;
-  const wanted = new Map<string, string>();
-  for (const name of ['favicon.svg', 'icon-192.png', 'icon-512-maskable.png', 'apple-touch-icon.png', 'social/avatar.png']) wanted.set(name, JSON.stringify(base));
-  for (const page of pages) wanted.set(cardPath(page), JSON.stringify([base, cards, site, page]));
-  const covers = new Map(banners ? Object.keys(BANNERS).map((n) => [`social/${n}.png`, JSON.stringify([base, cards.style, cards.fonts, cards.fallbackFonts, site, tagline])]) : []);
-
-  let found: Preview['colors'] = [];
-  for (const [step, group] of [wanted, covers].entries()) {
-    const needed = new Set([...group].filter(([name, key]) => cache.get(name)?.key !== key).map(([name]) => name));
-    const report = new Report();
-    const result = await generate(config, report, { draft: true, only: (name) => needed.has(name) });
-    if (step === 0) found = await extractColors(await loadLogo(config, new Report()));
-    for (const name of needed) {
-      const data = result.files.get(`public/${name}`);
-      if (data) cache.set(name, { key: group.get(name)!, data, warnings: report.warnings.filter((w) => w.startsWith(`${name}:`)) });
-      else cache.delete(name);
+  const first = new Set(['favicon.svg', 'icon-192.png', 'icon-512-maskable.png', 'apple-touch-icon.png', 'social/avatar.png', ...config.pages.map(cardPath)]);
+  const covers = new Set(Object.keys(BANNERS).map((name) => `social/${name}.png`));
+  const colors = await extractColors(await loadLogo(config, new Report()));
+  try {
+    for (const done of [false, true]) {
+      const report = new Report();
+      const { files: made, palette } = await build(config, report, { only: (name) => first.has(name) || (done && covers.has(name)), stop: () => id !== latest });
+      const reply: Preview = { files: Object.fromEntries([...made].filter(([name]) => name !== 'preview.html')), palette, warnings: report.warnings, colors, done };
+      if (done) return reply;
+      post({ id, partial: true, result: reply });
     }
-    const all = new Map([...wanted, ...covers]);
-    for (const name of cache.keys()) if (!all.has(name)) cache.delete(name);
-    const current: Files = {};
-    const drawn = new Set<string>();
-    for (const [name, key] of all) {
-      const entry = cache.get(name);
-      if (entry?.key !== key) continue;
-      current[`public/${name}`] = entry.data;
-      for (const w of entry.warnings) drawn.add(w);
-    }
-    for (const [name, data] of result.files) if (/^(head|tokens)\//.test(name)) current[name] = data;
-    const reply: Preview = {
-      files: current,
-      palette: result.palette,
-      warnings: [...new Set([...report.warnings, ...drawn])],
-      colors: found,
-      done: step === 1,
-    };
-    if (step === 1) return reply;
-    post({ id, partial: true, result: reply });
-    await pause();
-    if (id !== latest) return undefined;
+  } catch (e) {
+    if (!(e instanceof Stale)) throw e;
   }
   return undefined;
 }
@@ -103,7 +121,7 @@ async function planSite(draft: Draft, replace: boolean) {
 
 /** Public files of a build, named as they will sit inside the site. */
 async function siteAssets(config: Config, report: Report) {
-  const { files: made } = await generate(config, report);
+  const { files: made } = await build(config, report);
   const folder = cleanPath(publicFolder(config));
   return [...made].filter(([n]) => n.startsWith('public/')).map(([n, data]): [string, Uint8Array] => [cleanPath(`${folder}/${n.slice(7)}`), data]);
 }
@@ -124,11 +142,12 @@ const handlers: { [K in Kind]: (payload: Requests[K]['in'], id: number) => Promi
   preview: ({ config }, id) => preview(id, config),
   async all({ config }) {
     const report = new Report();
-    const result = await generate(await resolveConfig(config, ''), report, { draft: true });
+    const asked = latest;
+    const result = await build(await resolveConfig(config, ''), report, { stop: () => latest !== asked });
     return { files: Object.fromEntries(result.files), warnings: report.warnings };
   },
   async pack({ config }) {
-    return zip((await generate(await resolveConfig(config, ''), new Report())).files);
+    return zip((await build(await resolveConfig(config, ''), new Report())).files);
   },
   async size({ data }) {
     const { width, height } = await platform().decode(data);
@@ -208,7 +227,7 @@ onmessage = ({ data }: MessageEvent<Message>) => {
       await ready;
       post({ id, result: await (handlers[kind] as (p: unknown, id: number) => Promise<unknown>)(payload, id) });
     } catch (e) {
-      if (!(e instanceof MochaError)) console.error(e);
+      if (!(e instanceof MochaError || e instanceof Stale)) console.error(e);
       post({ id, error: (e as Error).message || String(e), broken: e instanceof WebAssembly.RuntimeError });
     }
   });

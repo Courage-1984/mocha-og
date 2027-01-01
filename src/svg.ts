@@ -1,12 +1,14 @@
-import { resize, unpremultiply } from './pixels.js';
+import { place, premultiply, resize, unpremultiply } from './pixels.js';
 import { platform, type Pixels } from './platform/index.js';
-import { dataUri, MochaError } from './util.js';
+import { MochaError } from './util.js';
 
 export interface Svg {
   /** Attributes to keep on the nested element, such as fill="none" and namespaces. */
   attrs: string;
   inner: string;
   box: [x: number, y: number, width: number, height: number];
+  /** The picture itself, for PNG, WebP and JPEG logos. Premultiplied alpha. */
+  bitmap?: Pixels;
 }
 
 const UNITS: Record<string, number> = { '': 1, px: 1, pt: 4 / 3, pc: 16, mm: 96 / 25.4, cm: 96 / 2.54, in: 96 };
@@ -37,12 +39,8 @@ export function parseSvg(input: string): Svg {
   return { attrs, inner, box: box as Svg['box'] };
 }
 
-/** Wrap a PNG so it can be used like an SVG logo. */
-export const pngAsSvg = (png: Uint8Array, width: number, height: number): Svg => ({
-  attrs: '',
-  inner: `<image href="${dataUri(png)}" width="${width}" height="${height}"/>`,
-  box: [0, 0, width, height],
-});
+/** Wrap a picture so it can be used like an SVG logo. It is only ever resized, never drawn as an SVG. */
+export const bitmapLogo = (pixels: Pixels): Svg => ({ attrs: '', inner: '', box: [0, 0, pixels.width, pixels.height], bitmap: premultiply(pixels) });
 
 export interface ComposeOptions {
   width: number;
@@ -70,6 +68,12 @@ export function compose(svg: Svg, { width, height = width, background, radius, s
 /** One-colour silhouette. An alpha mask copes with gradients and strokes alike. */
 export function mono(svg: Svg, color: string): Svg {
   const [x, y, w, h] = svg.box;
+  if (svg.bitmap) {
+    const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+    const data = svg.bitmap.data.slice();
+    for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) data[i + c] = Math.round((rgb[c]! * data[i + 3]!) / 255);
+    return { ...svg, bitmap: { ...svg.bitmap, data } };
+  }
   return {
     attrs: svg.attrs,
     box: svg.box,
@@ -79,7 +83,17 @@ export function mono(svg: Svg, color: string): Svg {
   };
 }
 
-export const rasterize = async (svg: string): Promise<Uint8Array> => platform().render(svg).png();
+export const rasterize = async (svg: string): Promise<Uint8Array> => platform().encode(unpremultiply(platform().render(svg)));
+
+/** Resize a bitmap logo and centre it on its canvas. */
+function drawBitmap(svg: Svg, bitmap: Pixels, options: ComposeOptions): Pixels {
+  const { width, height = width, scale = 1, background } = options;
+  const shown = Math.min((width * scale) / svg.box[2], (height * scale) / svg.box[3]);
+  const [w, h] = [bitmap.width, bitmap.height].map((n) => Math.max(1, Math.round(n * shown))) as [number, number];
+  const canvas = background ? platform().render(compose({ attrs: '', inner: '', box: [0, 0, 1, 1] }, options)) : { data: new Uint8Array(width * height * 4), width, height };
+  place(canvas, resize(bitmap, w, h), Math.floor((width - w) / 2), Math.floor((height - h) / 2));
+  return canvas;
+}
 
 /** Bitmaps are drawn large and scaled down, as resvg shrinks them roughly. */
 function oversized(svg: Svg, options: ComposeOptions): string | undefined {
@@ -98,12 +112,12 @@ export function drawPixels(svg: Svg, options: ComposeOptions): Pixels {
   const known = drawn.get(svg) ?? new Map<string, Pixels>();
   drawn.set(svg, known);
   const key = JSON.stringify(options);
-  const pixels = known.get(key) ?? unpremultiply(resize(platform().render(oversized(svg, options) ?? compose(svg, options)), width, height));
+  const pixels = known.get(key) ?? unpremultiply(svg.bitmap ? drawBitmap(svg, svg.bitmap, options) : resize(platform().render(oversized(svg, options) ?? compose(svg, options)), width, height));
   if (width * height <= 512 * 512) known.set(key, pixels);
   return pixels;
 }
 
 /** Draw a logo at an exact size as PNG. */
 export async function draw(svg: Svg, options: ComposeOptions): Promise<Uint8Array> {
-  return oversized(svg, options) ? platform().encode(drawPixels(svg, options)) : rasterize(compose(svg, options));
+  return svg.bitmap || oversized(svg, options) ? platform().encode(drawPixels(svg, options)) : rasterize(compose(svg, options));
 }

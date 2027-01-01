@@ -23,9 +23,29 @@ function weights(from: number, to: number): { start: number; list: Float32Array 
   });
 }
 
+const halves = new WeakMap<Uint8Array, Pixels>();
+/** Average each block of 2 by 2 pixels. Remembered, as a logo is shrunk to many sizes. */
+function halve({ data, width, height }: Pixels): Pixels {
+  const known = halves.get(data);
+  if (known) return known;
+  const [w, h] = [width / 2, height / 2];
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0, to = 0; y < h; y++) {
+    for (let x = 0, from = y * 2 * width * 4; x < w; x++, from += 4) {
+      for (let c = 0; c < 4; c++, from++, to++) out[to] = (data[from]! + data[from + 4]! + data[from + width * 4]! + data[from + width * 4 + 4]! + 2) >> 2;
+    }
+  }
+  const half = { data: out, width: w, height: h };
+  halves.set(data, half);
+  return half;
+}
+
 /** Lanczos resize, shared by Node and the browser so both give the same picture. Expects premultiplied alpha. */
-export function resize({ data, width, height }: Pixels, toWidth: number, toHeight: number): Pixels {
-  if (width === toWidth && height === toHeight) return { data, width, height };
+export function resize(pixels: Pixels, toWidth: number, toHeight: number): Pixels {
+  // Halving first is much faster. The last step still shrinks by at least half, so nothing is lost.
+  while (pixels.width >= toWidth * 4 && pixels.height >= toHeight * 4 && pixels.width % 2 === 0 && pixels.height % 2 === 0) pixels = halve(pixels);
+  const { data, width, height } = pixels;
+  if (width === toWidth && height === toHeight) return pixels;
   const middle = new Float32Array(toWidth * height * 4);
   const across = weights(width, toWidth);
   for (let y = 0; y < height; y++) {
@@ -74,7 +94,27 @@ export function premultiply({ data, width, height }: Pixels): Pixels {
   return { data: out, width, height };
 }
 
-export function unpremultiply({ data, width, height }: Pixels): Pixels {
+/** No see-through pixels, so the alpha channel can be left out of the file. */
+export function isOpaque({ data }: Pixels): boolean {
+  for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) return false;
+  return true;
+}
+
+/** Put a picture on top of another at a position. Both have premultiplied alpha. Changes the lower one. */
+export function place(under: Pixels, over: Pixels, left: number, top: number) {
+  for (let y = 0; y < over.height; y++) {
+    for (let x = 0; x < over.width; x++) {
+      const from = (y * over.width + x) * 4;
+      const to = ((y + top) * under.width + x + left) * 4;
+      const rest = 1 - over.data[from + 3]! / 255;
+      for (let c = 0; c < 4; c++) under.data[to + c] = Math.min(255, Math.round(over.data[from + c]! + under.data[to + c]! * rest)); // Sharpening can go past the alpha.
+    }
+  }
+}
+
+export function unpremultiply(pixels: Pixels): Pixels {
+  if (isOpaque(pixels)) return pixels;
+  const { data, width, height } = pixels;
   const out = new Uint8Array(data.length);
   for (let i = 0; i < data.length; i += 4) {
     const a = data[i + 3]!;

@@ -17,12 +17,11 @@ export interface Platform {
   /** Look up emoji pictures by code point, or nothing when there are none. */
   emoji(config: Config): ((name: string) => Promise<Uint8Array | undefined>) | undefined;
   /** Draw an SVG. The pixels have premultiplied alpha. */
-  render(svg: string): Pixels & { png(): Uint8Array | Promise<Uint8Array> };
+  render(svg: string): Pixels;
   /** Decode a PNG, WebP or JPEG, turned the right way up. The alpha is not premultiplied. */
   decode(data: Uint8Array): Promise<Pixels & { format: string }>;
+  /** Write a PNG, as small as possible. Expects alpha that is not premultiplied. */
   encode(pixels: Pixels): Promise<Uint8Array>;
-  /** Make a finished PNG smaller without changing how it looks. */
-  optimize(png: Uint8Array): Promise<Uint8Array>;
   /** Draw an HTML card template. Needs a separate browser, so only Node has it. */
   screenshot?(html: string, width: number, height: number): Promise<Uint8Array>;
   /** Free anything a build started. */

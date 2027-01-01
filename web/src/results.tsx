@@ -4,7 +4,7 @@ import { BANNERS, cardPath, pageSlug } from '../../src/social/sizes.js';
 import { toBytes, toText } from '../../src/util.js';
 import type { Check, Section } from './checks.js';
 import { call } from './client.js';
-import type { Draft, Files, Preview } from './protocol.js';
+import { STALE, type Draft, type Files, type Preview } from './protocol.js';
 import { download, Drop, Picture, Toggle } from './ui.js';
 
 const COVER_NAMES: Record<string, string> = { 'linkedin-personal': 'LinkedIn profile', 'linkedin-company': 'LinkedIn company page', facebook: 'Facebook', x: 'X', youtube: 'YouTube', 'google-business': 'Google Business' };
@@ -129,7 +129,14 @@ export function AllFiles({ config, tidyConfig, projectFiles, replace, restore, f
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
-    const timer = setTimeout(() => call('all', { config: tidyConfig }).then((r) => { if (live) { setFiles(r.files); setError(''); } }, (e) => live && setError(e.message)), 300);
+    const load = (): void => {
+      if (!live) return;
+      call('all', { config: tidyConfig }).then(
+        (r) => { if (live) { setFiles(r.files); setError(''); } },
+        (e) => (e.message === STALE ? load() : live && setError(e.message)),
+      );
+    };
+    const timer = setTimeout(load, 300);
     return () => { live = false; clearTimeout(timer); };
   }, [JSON.stringify(tidyConfig), projectFiles]);
   if (error) return <p class="hint bad">{error}</p>;

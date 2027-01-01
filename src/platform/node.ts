@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Browser } from 'playwright';
 import sharp from 'sharp';
+import { isOpaque } from '../pixels.js';
 import { MochaError } from '../util.js';
 import { setPlatform, type Platform } from './index.js';
 
@@ -55,15 +56,17 @@ export const nodePlatform: Platform = {
   render(svg) {
     // Loading system fonts takes over half a second, so only do it when there is text to draw.
     const image = new Resvg(svg, { font: { loadSystemFonts: /<text\b/.test(svg) } }).render();
-    return { data: image.pixels, width: image.width, height: image.height, png: () => image.asPng() };
+    return { data: image.pixels, width: image.width, height: image.height };
   },
   async decode(data) {
     const { format = '' } = await sharp(data).metadata();
     const { data: pixels, info } = await sharp(data).rotate().toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     return { data: pixels, width: info.width, height: info.height, format };
   },
-  encode: ({ data, width, height }) => sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer(),
-  optimize: (png) => sharp(png).png({ compressionLevel: 9 }).toBuffer(),
+  encode(pixels) {
+    const picture = sharp(pixels.data, { raw: { width: pixels.width, height: pixels.height, channels: 4 } });
+    return (isOpaque(pixels) ? picture.removeAlpha() : picture).png({ compressionLevel: 9 }).toBuffer();
+  },
   async screenshot(html, width, height) {
     const page = await (await (browser ??= launch())).newPage({ viewport: { width, height } });
     try {

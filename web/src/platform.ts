@@ -4,7 +4,6 @@ import latin400 from '../../templates/fonts/inter-latin-400-normal.woff?url';
 import latin700 from '../../templates/fonts/inter-latin-700-normal.woff?url';
 import ext400 from '../../templates/fonts/inter-latin-ext-400-normal.woff?url';
 import ext700 from '../../templates/fonts/inter-latin-ext-700-normal.woff?url';
-import { unpremultiply } from '../../src/pixels.js';
 import { setPlatform, type Pixels } from '../../src/platform/index.js';
 import { toPixels } from './decode.js';
 import { encodePng } from './png.js';
@@ -68,7 +67,7 @@ setPlatform({
   render(svg) {
     const resvg = new Resvg(svg, { font: { loadSystemFonts: false } });
     const image = resvg.render();
-    const result: Pixels & { png(): Promise<Uint8Array> } = { data: image.pixels, width: image.width, height: image.height, png: () => encodePng(unpremultiply(result)) };
+    const result: Pixels = { data: image.pixels, width: image.width, height: image.height };
     image.free();
     resvg.free();
     return result;
@@ -82,7 +81,6 @@ setPlatform({
     return { ...pixels, format };
   },
   encode: encodePng,
-  optimize: async (png) => png,
 });
 
 export const ready = load(resvgUrl).then((wasm) => initWasm(wasm as BufferSource));

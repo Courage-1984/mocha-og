@@ -4,6 +4,9 @@ export type Files = Record<string, Uint8Array>;
 /** Config as typed so far. It may not be valid yet. */
 export type Draft = Record<string, any>;
 
+/** Sent when a request was dropped for a newer one. Ask again if the answer is still needed. */
+export const STALE = 'stale';
+
 export interface Preview {
   files: Files;
   palette: Palette;

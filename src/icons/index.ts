@@ -19,37 +19,36 @@ export async function buildIcons(config: Config, logo: Logo, palette: Palette, o
   const icon = (svg: Svg, width: number, height = width, bg?: string, scale = 1) => () =>
     draw(svg, { width, height, background: bg, scale });
 
-  const ico: { size: number; png: Uint8Array }[] = [];
-  for (const size of [16, 32, 48]) {
-    ico.push({ size, png: await out.png(`favicon-${size}x${size}.png`, size, size, icon(logo.color, size)) });
-  }
-  await out.emitFile('favicon.ico', () => encodeIco(ico));
-  if (logo.vector) await out.emitFile('favicon.svg', () => themedFavicon(logo));
+  const part = (size: number) => `favicon-${size}x${size}.png`;
+  const inIco = [16, 32, 48];
+  inIco.forEach((size) => out.uses(part(size)));
+  out.emitFile('favicon.ico', async () => encodeIco(await Promise.all(inIco.map(async (size) => ({ size, png: await out.png(part(size), size, size, icon(logo.light ?? logo.color, size)) })))));
+  if (logo.vector) out.emitFile('favicon.svg', () => themedFavicon(logo));
   // iOS fills transparency with black, so this one is opaque.
-  await out.emitPng('apple-touch-icon.png', 180, 180, icon(onBackground, 180, 180, background, 0.8));
+  out.emitPng('apple-touch-icon.png', 180, 180, icon(onBackground, 180, 180, background, 0.8));
   for (const size of [192, 512]) {
-    await out.emitPng(`icon-${size}.png`, size, size, icon(logo.color, size));
-    await out.emitPng(`icon-${size}-maskable.png`, size, size, icon(onBackground, size, size, background, MASKABLE_SCALE));
+    out.emitPng(`icon-${size}.png`, size, size, icon(logo.color, size));
+    out.emitPng(`icon-${size}-maskable.png`, size, size, icon(onBackground, size, size, background, MASKABLE_SCALE));
   }
 
   for (const [name, svg] of Object.entries({ logo: logo.color, 'logo-black': logo.black, 'logo-white': logo.white })) {
-    if (logo.vector) await out.emitFile(`logos/${name}.svg`, () => compose(svg, { width: 1024 }));
-    await out.emitPng(`logos/${name}.png`, 1024, 1024, icon(svg, 1024));
+    if (logo.vector) out.emitFile(`logos/${name}.svg`, () => compose(svg, { width: 1024 }));
+    out.emitPng(`logos/${name}.png`, 1024, 1024, icon(svg, 1024));
   }
-  await out.emitPng('logos/logo-on-white.png', 1024, 1024, icon(await logoFor(logo, '#ffffff'), 1024, 1024, '#ffffff', 0.8));
-  await out.emitPng('logos/logo-on-black.png', 1024, 1024, icon(await logoFor(logo, '#000000'), 1024, 1024, '#000000', 0.8));
+  out.emitPng('logos/logo-on-white.png', 1024, 1024, icon(await logoFor(logo, '#ffffff'), 1024, 1024, '#ffffff', 0.8));
+  out.emitPng('logos/logo-on-black.png', 1024, 1024, icon(await logoFor(logo, '#000000'), 1024, 1024, '#000000', 0.8));
 
   if (full) {
-    for (const size of FAVICON_FULL) await out.emitPng(`favicon-${size}x${size}.png`, size, size, icon(logo.color, size));
+    for (const size of FAVICON_FULL) out.emitPng(part(size), size, size, icon(logo.light ?? logo.color, size));
     for (const size of APPLE_LEGACY) {
-      await out.emitPng(`apple-touch-icon-${size}x${size}.png`, size, size, icon(onBackground, size, size, background, 0.8));
+      out.emitPng(`apple-touch-icon-${size}x${size}.png`, size, size, icon(onBackground, size, size, background, 0.8));
     }
     for (const [w, h] of [[70, 70], [150, 150], [310, 150], [310, 310]] as const) {
-      await out.emitPng(`mstile-${w}x${h}.png`, w, h, icon(onBackground, w, h, undefined, 0.7));
+      out.emitPng(`mstile-${w}x${h}.png`, w, h, icon(onBackground, w, h, undefined, 0.7));
     }
-    if (logo.vector) await out.emitFile('safari-pinned-tab.svg', () => compose(logo.black, { width: 512 }));
+    if (logo.vector) out.emitFile('safari-pinned-tab.svg', () => compose(logo.black, { width: 512 }));
     const src = (name: string) => escapeHtml(config.publicPath + name);
-    await out.emitFile(
+    out.emitFile(
       'browserconfig.xml',
       () => `<?xml version="1.0" encoding="utf-8"?>
 <browserconfig>
@@ -67,7 +66,7 @@ export async function buildIcons(config: Config, logo: Logo, palette: Palette, o
     );
   }
 
-  await out.emitFile('site.webmanifest', () => {
+  out.emitFile('site.webmanifest', () => {
     const entry = (name: string, size: number, purpose: string) => ({
       src: config.publicPath + name, sizes: `${size}x${size}`, type: 'image/png', purpose,
     });

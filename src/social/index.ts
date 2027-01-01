@@ -50,10 +50,19 @@ async function template(config: Config, page: Page): Promise<CardTemplate> {
 
 export async function buildSocial(config: Config, logo: Logo, palette: Palette, out: Output, report: Report) {
   const renderer = await Renderer.create(config, report);
+  /** Pictures placed on cards, drawn once however many cards use them. */
+  const placed = new Map<string, Promise<string>>();
   const { style } = config.social;
-  const place = async (size: number, on: string) => {
-    const tile = await tileFor(logo, on, palette.background);
-    return dataUri(await draw(await logoFor(logo, on), { width: size, ...(tile && { background: tile, radius: size * 0.22, scale: 0.76 }) }));
+  const place = (size: number, on: string) => {
+    const key = `${size} ${on}`;
+    const known = placed.get(key);
+    if (known) return known;
+    const made = (async () => {
+      const tile = await tileFor(logo, on, palette.background);
+      return dataUri(await draw(await logoFor(logo, on), { width: size, ...(tile && { background: tile, radius: size * 0.22, scale: 0.76 }) }));
+    })();
+    placed.set(key, made);
+    return made;
   };
   const scheme = async (colors: Palette, onTheme: string) => {
     const muted = mix(colors.text, colors.background, 0.3);
@@ -70,54 +79,50 @@ export async function buildSocial(config: Config, logo: Logo, palette: Palette, 
   const own = style === 'bold' ? await scheme({ ...palette, background: theme, text: onTheme, theme: onTheme }, theme) : normal;
   const slugs = new Map<string, string>();
 
-  const context = (page: Page, size: { width: number; height: number }, label: string, look = own, image?: string): CardContext => ({
+  const context = (page: Page, size: { width: number; height: number }, label: string, notes: Report, look = own, image?: string): CardContext => ({
     ...size, ...look, page, site: config.site, image, style, locale: page.locale ?? config.site.locale, rtl: isRtl(page.locale ?? config.site.locale),
-    fit: (value, options) => renderer.fit(value, options, label, isRtl(page.locale ?? config.site.locale)),
+    fit: (value, options) => renderer.fit(value, options, { label, rtl: isRtl(page.locale ?? config.site.locale), report: notes }),
   });
 
-  try {
-    for (const page of config.pages) {
-      const slug = pageSlug(page.path);
-      const clash = slugs.get(slug.toLowerCase());
-      if (clash) throw new MochaError(`Pages ${clash} and ${page.path} would both write og/${slug}.png.`);
-      slugs.set(slug.toLowerCase(), page.path);
+  for (const page of config.pages) {
+    const slug = pageSlug(page.path);
+    const clash = slugs.get(slug.toLowerCase());
+    if (clash) throw new MochaError(`Pages ${clash} and ${page.path} would both write og/${slug}.png.`);
+    slugs.set(slug.toLowerCase(), page.path);
 
-      const card = await template(config, page);
-      const builtIn = Object.values(builtins).includes(card);
-      let image: Promise<string> | undefined;
-      const loadImage = async (path: string) => {
-        const file = platform().resolve(config.root, path);
-        try {
-          return dataUri(await platform().encode(shrinkTo(await platform().decode(await platform().readFile(file)), 1200)));
-        } catch (e) {
-          throw new MochaError(`Cannot read image for ${page.path}: ${file} (${(e as Error).message})`);
-        }
-      };
-      for (const [suffix, size] of [['', CARD], ...(config.social.square ? [['-square', SQUARE] as const] : [])] as const) {
-        const name = `og/${slug}${suffix}.png`;
-        await out.emitPng(name, size.width, size.height, async () => {
-          if (page.image) image ??= loadImage(page.image);
-          return renderer.render(await card(context(page, size, name, builtIn ? own : normal, await image)), size.width, size.height, isRtl(page.locale ?? config.site.locale));
-        });
-        const png = out.files.get(`public/${name}`);
-        if (png && png.length > 600_000) report.warn(`${name} is ${Math.round(png.length / 1024)} KB. Some chat apps skip previews this large.`);
+    const card = await template(config, page);
+    const builtIn = Object.values(builtins).includes(card);
+    let image: Promise<string> | undefined;
+    const loadImage = async (path: string) => {
+      const file = platform().resolve(config.root, path);
+      try {
+        return dataUri(await platform().encode(shrinkTo(await platform().decode(await platform().readFile(file)), 1200)));
+      } catch (e) {
+        throw new MochaError(`Cannot read image for ${page.path}: ${file} (${(e as Error).message})`);
       }
+    };
+    for (const [suffix, size] of [['', CARD], ...(config.social.square ? [['-square', SQUARE] as const] : [])] as const) {
+      const name = `og/${slug}${suffix}.png`;
+      out.emitPng(name, size.width, size.height, async (notes) => {
+        if (page.image) image ??= loadImage(page.image);
+        const png = await renderer.render(await card(context(page, size, name, notes, builtIn ? own : normal, await image)), size.width, size.height, { rtl: isRtl(page.locale ?? config.site.locale), report: notes });
+        if (png.length > 600_000) notes.warn(`${name} is ${Math.round(png.length / 1024)} KB. Some chat apps skip previews this large.`);
+        return png;
+      });
     }
+  }
 
-    if (config.social.banners) {
-      const page: Page = { path: '/', title: config.site.name, description: '', type: 'website' };
-      const tagline = config.social.tagline ?? config.site.description;
-      for (const [name, { safe, ...size }] of Object.entries(BANNERS)) {
-        const file = `social/${name}.png`;
-        await out.emitPng(file, size.width, size.height, async () =>
-          renderer.render(await banner(context(page, size, file), safe, tagline), size.width, size.height, isRtl(config.site.locale)),
-        );
-      }
-      // Profile pictures are cropped to a circle.
-      const avatar = await logoFor(logo, background);
-      await out.emitPng('social/avatar.png', 800, 800, () => draw(avatar, { width: 800, background, scale: 0.6 }));
+  if (config.social.banners) {
+    const page: Page = { path: '/', title: config.site.name, description: '', type: 'website' };
+    const tagline = config.social.tagline ?? config.site.description;
+    for (const [name, { safe, ...size }] of Object.entries(BANNERS)) {
+      const file = `social/${name}.png`;
+      out.emitPng(file, size.width, size.height, async (notes) =>
+        renderer.render(await banner(context(page, size, file, notes), safe, tagline), size.width, size.height, { rtl: isRtl(config.site.locale), report: notes }),
+      );
     }
-  } finally {
-    await platform().close?.();
+    // Profile pictures are cropped to a circle.
+    const avatar = await logoFor(logo, background);
+    out.emitPng('social/avatar.png', 800, 800, () => draw(avatar, { width: 800, background, scale: 0.6 }));
   }
 }

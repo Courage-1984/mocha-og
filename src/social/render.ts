@@ -8,12 +8,16 @@ import { h, type Element, type FitOptions } from './types.js';
 const RTL = /^(ar|ckb|dv|fa|he|ps|sd|ug|ur|yi)_/;
 export const isRtl = (locale: string) => RTL.test(locale);
 
+interface Task {
+  rtl: boolean;
+  report: Report;
+}
+
 export class Renderer {
   private constructor(
     private fonts: Font[],
     private family: string,
     private emoji: ReturnType<ReturnType<typeof platform>['emoji']>,
-    private report: Report,
   ) {}
 
   static async create(config: Config, report: Report) {
@@ -39,13 +43,13 @@ export class Renderer {
       }),
     );
     const family = [...new Set(files.map(({ name }) => name))].join(', ');
-    return new Renderer(fonts, family, platform().emoji(config), report);
+    return new Renderer(fonts, family, platform().emoji(config));
   }
 
-  private async asset(code: string, segment: string): Promise<string | []> {
+  private async asset(code: string, segment: string, report: Report): Promise<string | []> {
     if (code === 'emoji') {
       if (!this.emoji) {
-        this.report.warn(`Cards leave out emoji such as ${segment}. To draw them: npm install -D @twemoji/svg`);
+        report.warn(`Cards leave out emoji such as ${segment}. To draw them: npm install -D @twemoji/svg`);
         return [];
       }
       // Twemoji names drop the variation selector, except in joined sequences.
@@ -55,19 +59,19 @@ export class Renderer {
         const svg = await this.emoji(name);
         if (svg) return dataUri(svg, 'image/svg+xml');
       }
-      this.report.warn(`No emoji picture for ${segment}.`);
+      report.warn(`No emoji picture for ${segment}.`);
       return [];
     }
-    this.report.warn(`The card fonts have no glyph for "${segment}". Add a font that does to social.fallbackFonts.`);
+    report.warn(`The card fonts have no glyph for "${segment}". Add a font that does to social.fallbackFonts.`);
     return [];
   }
 
-  private svg(element: Element, width: number, height?: number): Promise<string> {
+  private svg(element: Element, report: Report, width: number, height?: number): Promise<string> {
     return satori(element as never, {
       width,
       ...(height && { height }),
       fonts: this.fonts,
-      loadAdditionalAsset: (code: string, segment: string) => this.asset(code, segment),
+      loadAdditionalAsset: (code: string, segment: string) => this.asset(code, segment, report),
     } as Parameters<typeof satori>[1]);
   }
 
@@ -76,26 +80,27 @@ export class Renderer {
   }
 
   /** Largest size at which the text fits. Measured, not estimated. */
-  async fit(text: string, { width, sizes, maxLines, preferLines = maxLines, maxHeight = Infinity, bold, quiet }: FitOptions, label: string, rtl: boolean) {
+  async fit(text: string, { width, sizes, maxLines, preferLines = maxLines, maxHeight = Infinity, bold, quiet }: FitOptions, { label, rtl, report }: Task & { label: string }) {
     const lineHeight = bold ? 1.15 : 1.4;
     const style = (fontSize: number) => ({ fontSize, lineHeight, fontWeight: bold ? 700 : 400, width, wordBreak: 'break-word', textWrap: 'balance' });
     const tries = sizes.map((size) => ({ size, lines: preferLines }));
     if (preferLines < maxLines) tries.push({ size: sizes.at(-1)!, lines: maxLines });
     for (const { size, lines } of tries) {
-      const svg = await this.svg(this.root(style(size), text, rtl), width);
+      const svg = await this.svg(this.root(style(size), text, rtl), report, width);
       const height = Number(/height="([\d.]+)"/.exec(svg)?.[1]);
       if (height <= Math.ceil(size * lineHeight * lines) + 1 && height <= maxHeight) return { style: style(size), height, cut: false };
     }
     const size = sizes.at(-1)!;
     const lines = Math.max(1, Math.min(maxLines, Math.floor(maxHeight / (size * lineHeight))));
-    if (!quiet) this.report.warn(`${label}: text was cut to ${lines} line${lines > 1 ? 's' : ''}: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}"`);
+    if (!quiet) report.warn(`${label}: text was cut to ${lines} line${lines > 1 ? 's' : ''}: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}"`);
     return { style: { ...style(size), textWrap: 'wrap', display: 'block', lineClamp: lines }, height: lines * size * lineHeight, cut: true };
   }
 
-  async render(card: Element | string, width: number, height: number, rtl: boolean): Promise<Uint8Array> {
-    if (typeof card !== 'string') return rasterize(await this.svg(this.root({ width, height }, card, rtl), width, height));
+  async render(card: Element | string, width: number, height: number, { rtl, report }: Task): Promise<Uint8Array> {
+    if (typeof card !== 'string') return rasterize(await this.svg(this.root({ width, height }, card, rtl), report, width, height));
     const { screenshot } = platform();
     if (!screenshot) throw new MochaError('HTML card templates only work with the command line tool.');
-    return screenshot(card, width, height);
+    // Browsers save screenshots quickly rather than small.
+    return platform().encode(await platform().decode(await screenshot(card, width, height)));
   }
 }

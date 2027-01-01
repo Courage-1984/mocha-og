@@ -1,3 +1,4 @@
+import { isOpaque } from '../../src/pixels.js';
 import type { Pixels } from '../../src/platform/index.js';
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -29,12 +30,12 @@ function join(parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
-const HEADER = (width: number, height: number) => {
+const HEADER = (width: number, height: number, opaque: boolean) => {
   const data = new Uint8Array(13);
   const view = new DataView(data.buffer);
   view.setUint32(0, width);
   view.setUint32(4, height);
-  data.set([8, 6, 0, 0, 0], 8); // 8 bits per channel, RGBA
+  data.set([8, opaque ? 2 : 6, 0, 0, 0], 8); // 8 bits per channel, RGB or RGBA
   return chunk('IHDR', data);
 };
 
@@ -47,12 +48,30 @@ async function deflate(data: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(packed);
 }
 
-/** Encode straight RGBA, both as plain rows and as differences, and keep the smaller. In the second, each row stores the difference to the pixel on its left or above, whichever is smaller. */
-export async function encodePng({ data, width, height }: Pixels): Promise<Uint8Array> {
-  const row = width * 4;
+/** Drop the alpha channel. */
+function toRgb(data: Uint8Array): Uint8Array {
+  const out = new Uint8Array((data.length / 4) * 3);
+  for (let from = 0, to = 0; from < data.length; from += 4, to += 3) {
+    out[to] = data[from]!;
+    out[to + 1] = data[from + 1]!;
+    out[to + 2] = data[from + 2]!;
+  }
+  return out;
+}
+
+/**
+ * Encode straight RGBA, without the alpha channel when nothing is see-through.
+ * Tries both plain rows and differences, and keeps the smaller. In the second, each row stores the difference to the pixel on its left or above, whichever is smaller.
+ */
+export async function encodePng(pixels: Pixels): Promise<Uint8Array> {
+  const { width, height } = pixels;
+  const opaque = isOpaque(pixels);
+  const data = opaque ? toRgb(pixels.data) : pixels.data;
+  const size = opaque ? 3 : 4;
+  const row = width * size;
   const raw = new Uint8Array((row + 1) * height);
   const plain = new Uint8Array(raw.length);
-  const words = new Uint32Array(data.buffer, data.byteOffset, width * height);
+  const words = new Uint32Array(pixels.data.buffer, pixels.data.byteOffset, width * height);
   for (let y = 0; y < height; y++) {
     const at = y * row;
     const out = y * (row + 1);
@@ -67,16 +86,16 @@ export async function encodePng({ data, width, height }: Pixels): Promise<Uint8A
     let above = 0;
     for (let x = 0; x < row; x++) {
       const v = data[at + x]!;
-      left += Math.abs(((v - (x >= 4 ? data[at + x - 4]! : 0)) << 24) >> 24);
+      left += Math.abs(((v - (x >= size ? data[at + x - size]! : 0)) << 24) >> 24);
       above += Math.abs(((v - (y ? data[at + x - row]! : 0)) << 24) >> 24);
     }
     const up = above < left;
     raw[out] = up ? 2 : 1;
     for (let x = 0; x < row; x++) {
-      const before = up ? (y ? data[at + x - row]! : 0) : x >= 4 ? data[at + x - 4]! : 0;
+      const before = up ? (y ? data[at + x - row]! : 0) : x >= size ? data[at + x - size]! : 0;
       raw[out + 1 + x] = data[at + x]! - before;
     }
   }
   const [a, b] = await Promise.all([deflate(raw), deflate(plain)]);
-  return join([Uint8Array.from(SIGNATURE), HEADER(width, height), chunk('IDAT', a.length < b.length ? a : b), chunk('IEND', new Uint8Array())]);
+  return join([Uint8Array.from(SIGNATURE), HEADER(width, height, opaque), chunk('IDAT', a.length < b.length ? a : b), chunk('IEND', new Uint8Array())]);
 }

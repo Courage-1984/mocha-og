@@ -2,7 +2,7 @@ import type { Config } from './config/schema.js';
 import { contrast } from './palette/color.js';
 import { shrinkTo } from './pixels.js';
 import { platform } from './platform/index.js';
-import { compose, drawPixels, mono, parseSvg, pngAsSvg, type Svg } from './svg.js';
+import { compose, bitmapLogo, drawPixels, mono, parseSvg, type Svg } from './svg.js';
 import { dataUri, hash, MochaError, toBytes, toText, type Report } from './util.js';
 
 export interface Logo {
@@ -85,7 +85,7 @@ export async function loadLogo(config: Config, report: Report): Promise<Logo> {
       const picture = shrinkTo(await platform().decode(data), 1024);
       const { width, height } = picture;
       if (Math.max(width, height) < 512) report.warn(`${path} is only ${width}x${height}, so large images will look soft. An SVG logo is best.`);
-      return { svg: pngAsSvg(await platform().encode(picture), width, height), text: '' };
+      return { svg: bitmapLogo(picture), text: '' };
     } catch (e) {
       throw new MochaError(`Cannot read logo ${file}: ${(e as Error).message}`);
     }
