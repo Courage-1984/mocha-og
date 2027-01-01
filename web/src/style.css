@@ -40,6 +40,8 @@ button, .mini {
   min-height: 40px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 10px;
   background: var(--card); font-weight: 700; cursor: pointer;
 }
+/* A slow press should not select the words on a button, and a quick double one should not zoom in. */
+button, summary, .drop, .choice label, .looks label, .toggle { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 button:hover:not(:disabled), .mini:hover { border-color: var(--roast); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .primary { background: var(--roast); border-color: var(--roast); color: var(--on-roast); }

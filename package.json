@@ -1,6 +1,6 @@
 {
   "name": "mocha-og",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Favicons, share images, logo versions, meta tags and a site check, from one logo and one config file.",
   "type": "module",
   "license": "MIT",

@@ -10,7 +10,7 @@ One logo in, every icon and share image out: favicons, app icons, share cards, p
 
 ## Share cards
 
-Every page gets its own card. There are five styles, four backgrounds and six title fonts, or you can bring your own font or design.
+Every page gets its own card. There are five styles, four backgrounds and six title fonts, or you can bring your own font or design. In Chrome and Edge the studio can also use the fonts on your computer.
 
 | | |
 |---|---|
@@ -164,13 +164,14 @@ Functions are drawn with [Satori](https://github.com/vercel/satori), which suppo
 
 | Command | Does |
 |---|---|
-| `npm test` | Test the engine and command line tool |
+| `npm test` | Test the engine and command line tool. Fails when any line is not tested |
 | `npm run web:dev` | Run the studio locally |
 | `npm run web:build` | Build the studio into `web/dist` |
 | `npm run test:web` | Test the built studio. Set `BROWSERS=chromium,firefox,webkit` for all three |
+| `node scripts/cover-studio.mjs` | Show which studio code the tests do not reach |
 | `npm run showcase` | Make the pictures in `docs/` again, after changing how cards or icons look |
 
-The engine in `src/` is shared. `src/platform/node.ts` and `web/src/platform.ts` supply what differs: files, fonts and image decoding. Every push to `main` tests and publishes the studio.
+The engine in `src/` is shared. `src/platform/node.ts` and `web/src/platform.ts` supply what differs: files, fonts and image decoding. Every push to `main` tests and publishes the studio. After that, and every Monday, GitHub tries the published page in Safari, Chrome, Edge and Firefox, on iPhone and iPad simulators and on an Android emulator.
 
 ## Licence
 
