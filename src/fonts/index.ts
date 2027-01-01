@@ -55,7 +55,9 @@ function namesIn(view: DataView, table?: { at: number }): (id: number) => string
 /** Every face in a TTF, OTF or font collection. Throws when the file is damaged or something else. */
 export function facesOf(data: Uint8Array): Face[] {
   const view = viewOf(data);
-  return startsOf(view).map((start, index) => {
+  const starts = startsOf(view);
+  if (!starts.length) throw new RangeError('an empty collection');
+  return starts.map((start, index) => {
     const tables = tablesAt(view, start);
     const [head, os2, fvar] = ['head', 'OS/2', 'fvar'].map((tag) => tables.get(tag)?.at);
     if (head === undefined || !tables.has('cmap')) throw new RangeError('not a font');

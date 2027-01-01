@@ -155,6 +155,7 @@ describe('choosing from files', () => {
     expect(chooseFonts([file('Mine.ttf', edit(light, 'name', 'rename'))]).family).toBe('Mine');
     expect(() => chooseFonts([file('photo.ttf', new Uint8Array(300))])).toThrow('photo.ttf is not a font');
     expect(() => chooseFonts([file('cut.ttf', light.slice(0, 2000))])).toThrow('cut.ttf is not a font');
+    expect(() => chooseFonts([file('none.ttc', collection([]))])).toThrow('none.ttc is not a font');
   });
 });
 

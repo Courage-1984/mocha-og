@@ -18,6 +18,8 @@ const toPx = (value = '') => {
 };
 
 export function parseSvg(input: string): Svg {
+  // XML does not allow these, and the program that draws the logo stops altogether on some of them.
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/.test(input)) throw new MochaError('The logo is not an SVG document, as it holds characters that are not text.');
   let source = input.replace(/<!--[\s\S]*?-->/g, '');
   // Older Illustrator files name their namespaces through entities.
   for (const [, name, value] of source.matchAll(/<!ENTITY\s+([\w.-]+)\s+"([^"<&]*)"\s*>/g)) source = source.replaceAll(`&${name};`, value!);

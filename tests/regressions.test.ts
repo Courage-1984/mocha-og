@@ -273,3 +273,18 @@ describe('emoji and scripts', () => {
       expect((await run('noto-sans-arabic.woff2')).join()).toContain('Cairo');
     }));
 });
+
+describe('found with random input', () => {
+  it('keeps your tags when the end of our own block was removed by hand', async () => {
+    const { tags } = await setup();
+    const page = '<!doctype html><html><head>\n<!-- mocha-og:start -->\n<meta name="mine" content="1">\n</head><body></body></html>';
+    const once = injectHead(page, tags).html;
+    const twice = injectHead(once, tags).html;
+    expect(twice).toBe(once);
+    expect(twice).toContain('<meta name="mine" content="1">');
+  });
+
+  it('refuses a logo with a zero byte, which used to end the whole program', () => {
+    expect(() => parseSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0\u0000"/></svg>')).toThrow('characters that are not text');
+  });
+});

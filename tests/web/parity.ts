@@ -6,23 +6,8 @@ import sharp from 'sharp';
 import { expect, it } from 'vitest';
 import { build } from '../../src/build.js';
 import { loadConfig } from '../../src/config/load.js';
-import { imageSize } from '../../src/pixels.js';
+import { sameFiles } from '../helpers/compare.js';
 import { file, menu, page, save, square, studio } from './setup.js';
-
-/** Largest and average difference between two pictures, on premultiplied colours from 0 to 255. */
-async function difference(a: Uint8Array, b: Uint8Array): Promise<{ max: number; average: number }> {
-  const [x, y] = await Promise.all([a, b].map((p) => sharp(p).ensureAlpha().raw().toBuffer({ resolveWithObject: true })));
-  expect([y!.info.width, y!.info.height]).toEqual([x!.info.width, x!.info.height]);
-  let max = 0;
-  let sum = 0;
-  for (let i = 0; i < x!.data.length; i += 4) {
-    const [p, q] = [x!.data[i + 3]!, y!.data[i + 3]!];
-    const gaps = [Math.abs(p - q), ...[0, 1, 2].map((c) => Math.abs(x!.data[i + c]! * p - y!.data[i + c]! * q) / 255)];
-    max = Math.max(max, ...gaps);
-    sum += Math.max(...gaps);
-  }
-  return { max, average: sum / (x!.data.length / 4) };
-}
 
 const shared = {
   site: { name: 'Same — Both', url: 'https://same.example/sub/', description: 'One engine, two places.', locale: 'en_ZA' },
@@ -71,20 +56,7 @@ export const parity = (extra: object) => studio(() => {
       settings.social.emoji = join(process.cwd(), 'node_modules/@twemoji/svg');
       const cli = await build(settings);
       expect(Object.keys(web).sort()).toEqual([...cli.files].sort());
-      for (const path of cli.files) {
-        const ours = await readFile(join(cli.dir, path));
-        if (path.endsWith('.png')) {
-          // WebKit's canvas rounds see-through edges of PNG logos, and resizing makes that a little larger.
-          const { max, average } = await difference(ours, web[path]!);
-          expect(max, path).toBeLessThanOrEqual(3);
-          expect(average, path).toBeLessThan(0.1);
-        } else if (path.endsWith('.jpg')) {
-          // Every browser has its own JPEG encoder, so only the picture as a whole can match.
-          expect((await difference(ours, web[path]!)).average, path).toBeLessThan(6);
-          expect(imageSize(web[path]!), path).toEqual(imageSize(ours));
-        } else if (path.endsWith('.ico')) expect(web[path]!.length, path).toBeGreaterThan(500);
-        else if (!/\.svg$/.test(path) && path !== 'preview.html') expect(Buffer.from(web[path]!).toString(), path).toBe(ours.toString());
-      }
+      await sameFiles(web, Object.fromEntries(await Promise.all(cli.files.map(async (path) => [path, await readFile(join(cli.dir, path))] as const))));
       const sum = (list: Uint8Array[]) => list.reduce((n, d) => n + d.length, 0);
       const sizes = await Promise.all(cli.files.map((f) => readFile(join(cli.dir, f))));
       // Browsers compress faster but less tightly. WebKit comes out about 27% larger, the others less.

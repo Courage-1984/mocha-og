@@ -121,6 +121,20 @@ describe('your own cards', () => {
     setPlatform(memory);
   });
 
+  it('unpacks a photo once for all the builds that use it', async () => {
+    files.set('kept.jpg', await flat(900, 600, '#665544', 'jpeg'));
+    let unpacked = 0;
+    setPlatform({ ...memory, decode: (data) => { unpacked++; return memory.decode(data); } });
+    const draw = (title: string) => make({ social: { banners: false }, pages: [{ ...home, title, image: 'kept.jpg' }, { ...home, path: '/b', image: 'kept.jpg' }] }, /^og/);
+    await draw('One');
+    const first = unpacked;
+    const { pixels } = await draw('Two');
+    setPlatform(memory);
+    expect([first <= 2, unpacked - first]).toEqual([true, 0]);
+    const [r, , b] = at(await pixels('og/index.jpg'), 1190, 300) as [number, number, number];
+    expect(r - b).toBeGreaterThan(20);
+  });
+
   it('explains names it does not know, pages that clash and pictures it cannot read', async () => {
     await expect(make({ social: { ...plain, templates: { mine: 'x.html' } }, pages: [{ ...home, template: 'yours' }] })).rejects.toThrow('unknown template "yours". Known: brand, article, product, mine.');
     await expect(make({ pages: [{ ...home, path: '/a b' }, { ...home, path: '/A-b' }] })).rejects.toThrow('Pages /a b and /A-b would both write og/A-b.png.');

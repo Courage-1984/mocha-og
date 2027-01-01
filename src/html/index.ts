@@ -6,7 +6,8 @@ import { MochaError, type Report } from '../util.js';
 
 const START = '<!-- mocha-og:start -->';
 const END = '<!-- mocha-og:end -->';
-const BLOCK = new RegExp(`${START}[\\s\\S]*?${END}\\r?\\n?`, 'g');
+/** Never reaches over a second start, as that would take the site's own tags with it when an end was removed by hand. */
+const BLOCK = new RegExp(`${START}(?:(?!${START})[\\s\\S])*?${END}\\r?\\n?`, 'g');
 
 function* elements(node: T.Node): Generator<T.Element> {
   if ('tagName' in node) yield node;
