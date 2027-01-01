@@ -17,6 +17,7 @@ function start(): Worker {
 /** Give up on a broken worker. The next request starts a new one. */
 function stop(broken: Worker) {
   broken.terminate();
+  /* istanbul ignore else -- a last message from a worker that was given up on already */
   if (worker === broken) worker = undefined;
   for (const call of waiting.values()) call.reject(new Error('The drawing engine stopped. Change anything to try again, or reload the page; your project is saved.'));
   waiting.clear();
@@ -30,6 +31,7 @@ function receive(worker: Worker, { data }: MessageEvent<Reply & { ask?: number; 
     return;
   }
   const call = waiting.get(data.id);
+  /* istanbul ignore if -- an answer that was on its way when its worker was given up on */
   if (!call) return;
   if (data.partial) return call.partial?.(data.result);
   waiting.delete(data.id);

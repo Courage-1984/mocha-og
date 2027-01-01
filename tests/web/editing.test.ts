@@ -73,4 +73,22 @@ studio(() => {
     await page.getByLabel('Name', { exact: true }).fill('Second try');
     await page.getByAltText('Share image for Home').waitFor();
   });
+
+  it('opens again after a version that saved an emptied list of profile links as text', async () => {
+    await addLogo();
+    await expect.poll(() => page.evaluate(() => new Promise((done) => {
+      const open = indexedDB.open('mocha-og', 1);
+      open.onsuccess = () => {
+        const store = open.result.transaction('projects', 'readwrite').objectStore('projects');
+        store.getAll().onsuccess = ({ target }) => {
+          const [project] = (target as IDBRequest).result;
+          if (project) store.put({ ...project, config: { ...project.config, organization: { sameAs: '' } } });
+          done(Boolean(project));
+        };
+      };
+    }))).toBe(true);
+    await page.reload();
+    await page.getByRole('heading', { name: 'Organisation' }).click();
+    expect(await page.getByLabel('Profile links, one per line').inputValue()).toBe('');
+  });
 });

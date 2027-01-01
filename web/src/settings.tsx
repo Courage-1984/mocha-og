@@ -235,7 +235,7 @@ export function Settings(p: SettingsProps) {
           {text('organization.address.postalCode', 'Postal code')}
           {text('organization.address.addressCountry', 'Country code', { placeholder: 'ZA' })}
         </div>
-        <Field area label="Profile links, one per line" value={(org.sameAs ?? []).join('\n')} onChange={(v) => set('organization.sameAs', v ? v.split('\n') : '')} />
+        <Field area label="Profile links, one per line" value={(org.sameAs || []).join('\n')} onChange={(v) => set('organization.sameAs', v ? v.split('\n') : undefined)} />
       </Group>
       <Group id="advanced" title="Advanced" focus={p.focus}>
         <Toggle label="Sitemap, which lists your pages for search engines" checked={config.siteFiles?.sitemap ?? true} onChange={(v) => set('siteFiles.sitemap', v)} />

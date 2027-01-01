@@ -109,8 +109,8 @@ export function Fonts({ p }: { p: SettingsProps }) {
   const { social = {}, site, pages } = p.config;
   const own: { regular?: string; bold?: string; use?: 'everything' | 'titles' } = social.fonts ?? {};
   const extra: string[] = social.fallbackFonts ?? [];
-  const data = own.regular && p.files[at(own.regular)];
-  const font = useMemo(() => own.regular && about(data || undefined, own.regular), [data, own.regular]);
+  const data = own.regular ? p.files[at(own.regular)] : undefined;
+  const font = useMemo(() => own.regular && about(data, own.regular), [data, own.regular]);
   const sample = pages?.[0]?.title || site?.name || 'Your title';
   const lacks = p.preview?.warnings.some((w) => w.includes('have no glyph for')) ?? false;
   const take = (next: FontChoice) => {

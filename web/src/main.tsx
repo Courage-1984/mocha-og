@@ -86,9 +86,7 @@ function App() {
   };
   // Coming back to this tab is the moment to find out that another one went ahead.
   useEffect(() => {
-    const look = () => void (live.current && isNewerElsewhere(live.current.id).then((newer) => newer && setBehind(true), () => undefined));
-    addEventListener('focus', look);
-    return () => removeEventListener('focus', look);
+    addEventListener('focus', () => void (live.current && isNewerElsewhere(live.current.id).then((newer) => newer && setBehind(true), () => undefined)));
   }, []);
 
   const config = useMemo(() => ready(project?.config), [project?.config]);
@@ -140,9 +138,9 @@ function App() {
   });
   const attach = (path: string | string[], folder: string, file: { name: string; data: Uint8Array }) => change((p) => {
     // A number keeps two different files with one name apart.
-    const [, stem = 'file', ext = ''] = /^(.*?)(\.[^.]+)?$/.exec(file.name.split('/').pop()!)!;
-    let name = `${folder}/${fileName(stem)}${ext.toLowerCase()}`;
-    for (let n = 2; p.files[name]; n++) name = `${folder}/${fileName(stem)}-${n}${ext.toLowerCase()}`;
+    const [, stem, ext = ''] = /^(.*?)(\.[^.]+)?$/.exec(file.name.split('/').pop()!)!;
+    let name = `${folder}/${fileName(stem!)}${ext.toLowerCase()}`;
+    for (let n = 2; p.files[name]; n++) name = `${folder}/${fileName(stem!)}-${n}${ext.toLowerCase()}`;
     const steps = Array.isArray(path) ? path : path.split('.');
     const config = steps[0] === 'logo' ? { ...p.config, logo: logoSpec(p.config) } : p.config;
     return { ...p, config: withPath(config, steps, name), files: { ...p.files, [name]: file.data } };
@@ -187,11 +185,11 @@ function App() {
   });
   const importProject = (file: { name: string; data: Uint8Array }) => work(async () => {
     const { config, files } = await call('importProject', file);
-    open({ ...blankProject(), name: config.site?.name ?? 'Imported', config, files });
+    open({ ...blankProject(), name: config.site.name, config, files });
     say('Project imported.');
   });
   const pack = () => work(async () => {
-    download(await call('pack', { config }), `${fileName(config.site?.name ?? 'site')}-assets.zip`);
+    download(await call('pack', { config }), `${fileName(config.site.name)}-assets.zip`);
     say('Downloaded. Upload everything in the public folder to your site.');
   });
 

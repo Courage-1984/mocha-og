@@ -8,5 +8,6 @@ examples/*/out/
 .env*
 /web/dist/
 /web/.assets/
+/web/.cover/
 # Notes for Claude Code, kept on this computer only
 /CLAUDE.md
