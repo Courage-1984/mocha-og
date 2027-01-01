@@ -61,9 +61,9 @@ function toRgb(data: Uint8Array): Uint8Array {
 
 /**
  * Encode straight RGBA, without the alpha channel when nothing is see-through.
- * Tries both plain rows and differences, and keeps the smaller. In the second, each row stores the difference to the pixel on its left or above, whichever is smaller.
+ * Unless it has to be fast, tries both plain rows and differences, and keeps the smaller. In the second, each row stores the difference to the pixel on its left or above, whichever is smaller.
  */
-export async function encodePng(pixels: Pixels): Promise<Uint8Array> {
+export async function encodePng(pixels: Pixels, fast = false): Promise<Uint8Array> {
   const { width, height } = pixels;
   const opaque = isOpaque(pixels);
   const data = opaque ? toRgb(pixels.data) : pixels.data;
@@ -96,6 +96,6 @@ export async function encodePng(pixels: Pixels): Promise<Uint8Array> {
       raw[out + 1 + x] = data[at + x]! - before;
     }
   }
-  const [a, b] = await Promise.all([deflate(raw), deflate(plain)]);
-  return join([Uint8Array.from(SIGNATURE), HEADER(width, height, opaque), chunk('IDAT', a.length < b.length ? a : b), chunk('IEND', new Uint8Array())]);
+  const [a, b] = await Promise.all([deflate(raw), fast ? undefined : deflate(plain)]);
+  return join([Uint8Array.from(SIGNATURE), HEADER(width, height, opaque), chunk('IDAT', !b || a.length < b.length ? a : b), chunk('IEND', new Uint8Array())]);
 }

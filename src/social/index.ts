@@ -1,12 +1,12 @@
 import type { Config, Page } from '../config/schema.js';
-import { logoFor, tileFor, type Logo } from '../logo.js';
+import { inkRatio, loadMark, logoFor, tileFor, trim, type Logo } from '../logo.js';
 import type { Output } from '../output.js';
 import { contrast, mix, readableOn } from '../palette/color.js';
-import type { Palette } from '../palette/index.js';
-import { shrinkTo } from '../pixels.js';
-import { platform } from '../platform/index.js';
+import { iconBackground, type Palette } from '../palette/index.js';
+import { cover, shrinkTo } from '../pixels.js';
+import { platform, type Pixels } from '../platform/index.js';
 import { draw } from '../svg.js';
-import { dataUri, escapeHtml, hash, MochaError, toText, type Report } from '../util.js';
+import { dataUri, escapeHtml, hash, MochaError, Report, toText } from '../util.js';
 import { BANNERS, CARD, cardPath, pageSlug, SQUARE } from './sizes.js';
 import { isRtl, Renderer } from './render.js';
 import { banner, builtins } from './templates.js';
@@ -14,8 +14,22 @@ import type { CardContext, CardTemplate } from './types.js';
 
 export { BANNERS, CARD, cardPath, pageSlug } from './sizes.js';
 
+/** Card background in its own colours. Patterns and tints stay faint enough for the small text. */
+function surface(kind: Config['social']['background'], colors: Palette, muted: string): Record<string, unknown> {
+  const { background, theme, text } = colors;
+  const flat = { backgroundColor: background };
+  if (kind === 'gradient') {
+    const end = [0.3, 0.22, 0.15, 0.08].map((amount) => mix(background, theme, amount)).find((color) => contrast(muted, color) >= 4.5);
+    return end ? { ...flat, backgroundImage: `linear-gradient(135deg, ${background} 25%, ${end})` } : flat;
+  }
+  const faint = mix(background, contrast(theme, background) > 1.3 ? theme : text, 0.16);
+  if (kind === 'dots') return { ...flat, backgroundImage: `radial-gradient(circle at 50% 50%, ${faint} 12%, transparent 15%)`, backgroundSize: '28px 28px' };
+  if (kind === 'grid') return { ...flat, backgroundImage: `linear-gradient(to right, ${faint} 1px, transparent 1px), linear-gradient(to bottom, ${faint} 1px, transparent 1px)`, backgroundSize: '42px 42px' };
+  return flat;
+}
+
 /** Raise this when the built-in cards change their look, so that shared links pick up the new ones. */
-const DESIGN = 2;
+const DESIGN = 3;
 
 /** Fingerprint of everything that goes into a page's card. Cheap, as nothing is drawn. */
 export async function cardVersion(config: Config, page: Page, logo: Logo, palette: Palette): Promise<string> {
@@ -59,28 +73,42 @@ export async function buildSocial(config: Config, logo: Logo, palette: Palette, 
     if (known) return known;
     const made = (async () => {
       const tile = await tileFor(logo, on, palette.background);
-      return dataUri(await draw(await logoFor(logo, on), { width: size, ...(tile && { background: tile, radius: size * 0.22, scale: 0.76 }) }));
+      return dataUri(await draw(await logoFor(logo, on), { width: size, ...(tile && { background: tile, radius: size * 0.22, scale: 0.76 }) }, 'fast'));
     })();
     placed.set(key, made);
     return made;
   };
-  const scheme = async (colors: Palette, onTheme: string) => {
-    const muted = mix(colors.text, colors.background, 0.3);
+  const ratio = inkRatio(logo);
+  const placeWide = async (height: number, maxWidth: number, on: string) => {
+    const tile = await tileFor(logo, on, palette.background);
+    const width = Math.round(Math.min(maxWidth, height * ratio));
+    const size = { width, height: Math.round(width / ratio) };
+    const src = await draw(trim(await logoFor(logo, on)), { ...size, ...(tile && { background: tile, radius: size.height * 0.2, scale: 0.84 }) }, 'fast');
+    return { ...size, src: dataUri(src) };
+  };
+  const scheme = async (colors: Palette, onTheme: string, logoOn = colors.background, fade = 0.3) => {
+    const soft = mix(colors.text, colors.background, fade);
+    const muted = contrast(soft, colors.background) < 4.5 ? colors.text : soft;
     return {
-      colors: { ...colors, onTheme, muted: contrast(muted, colors.background) < 4.5 ? colors.text : muted },
-      logo: await place(512, colors.background),
-      logoAt: (size: number, on: 'background' | 'theme' = 'background') => place(size, colors[on]),
+      colors: { ...colors, onTheme, muted },
+      surface: surface(config.social.background, colors, muted),
+      ...(ratio > 2 && !logo.solid && { wideLogo: (height: number, maxWidth: number) => placeWide(height, maxWidth, logoOn) }),
+      logo: await place(512, logoOn),
+      logoAt: (size: number, on: 'background' | 'theme' = 'background') => place(size, on === 'theme' ? colors.theme : logoOn),
     };
   };
-  const { background, theme } = palette;
+  const { theme } = palette;
   const onTheme = readableOn(theme);
   const normal = await scheme(palette, onTheme);
   // Bold puts everything on the theme colour, so tags and buttons switch to its opposite.
   const own = style === 'bold' ? await scheme({ ...palette, background: theme, text: onTheme, theme: onTheme }, theme) : normal;
+  // On a photo the text is white, whatever the site's colours. The logo has to stand out from the lightest the shaded photo can be.
+  const onPhoto = style === 'photo' ? await scheme({ ...palette, background: '#0a0a0a', text: '#ffffff' }, onTheme, '#666666', 0.06) : own;
   const slugs = new Map<string, string>();
 
-  const context = (page: Page, size: { width: number; height: number }, label: string, notes: Report, look = own, image?: string): CardContext => ({
-    ...size, ...look, page, site: config.site, image, style, locale: page.locale ?? config.site.locale, rtl: isRtl(page.locale ?? config.site.locale),
+  const context = (page: Page, size: { width: number; height: number }, label: string, notes: Report, look = own, picture?: Pixels, image?: string): CardContext => ({
+    ...size, ...look, page, site: config.site, image, style, headingFont: renderer.headingFont,
+    ...(picture && { imageAt: async (width: number, height: number) => dataUri(await platform().encode(cover(picture, width, height), 'fast')) }), locale: page.locale ?? config.site.locale, rtl: isRtl(page.locale ?? config.site.locale),
     fit: (value, options) => renderer.fit(value, options, { label, rtl: isRtl(page.locale ?? config.site.locale), report: notes }),
   });
 
@@ -92,20 +120,25 @@ export async function buildSocial(config: Config, logo: Logo, palette: Palette, 
 
     const card = await template(config, page);
     const builtIn = Object.values(builtins).includes(card);
-    let image: Promise<string> | undefined;
+    let image: Promise<{ picture: Pixels; uri?: string }> | undefined;
     const loadImage = async (path: string) => {
       const file = platform().resolve(config.root, path);
       try {
-        return dataUri(await platform().encode(shrinkTo(await platform().decode(await platform().readFile(file)), 1200)));
+        const picture = await platform().decode(await platform().readFile(file));
+        // Built-in cards ask for the exact size they need.
+        return builtIn ? { picture } : { picture, uri: dataUri(await platform().encode(shrinkTo(picture, 1200), 'fast')) };
       } catch (e) {
         throw new MochaError(`Cannot read image for ${page.path}: ${file} (${(e as Error).message})`);
       }
     };
     for (const [suffix, size] of [['', CARD], ...(config.social.square ? [['-square', SQUARE] as const] : [])] as const) {
-      const name = `og/${slug}${suffix}.png`;
+      const name = cardPath(page, suffix);
       out.emitPng(name, size.width, size.height, async (notes) => {
         if (page.image) image ??= loadImage(page.image);
-        const png = await renderer.render(await card(context(page, size, name, notes, builtIn ? own : normal, await image)), size.width, size.height, { rtl: isRtl(page.locale ?? config.site.locale), report: notes });
+        const loaded = await image;
+        const look = builtIn ? (loaded ? onPhoto : own) : normal;
+        const made = await card(context(page, size, name, notes, look, loaded?.picture, loaded?.uri));
+        const png = await renderer.render(made, size.width, size.height, { rtl: isRtl(page.locale ?? config.site.locale), report: notes }, page.image ? 'jpeg' : undefined);
         if (png.length > 600_000) notes.warn(`${name} is ${Math.round(png.length / 1024)} KB. Some chat apps skip previews this large.`);
         return png;
       });
@@ -122,7 +155,8 @@ export async function buildSocial(config: Config, logo: Logo, palette: Palette, 
       );
     }
     // Profile pictures are cropped to a circle.
-    const avatar = await logoFor(logo, background);
-    out.emitPng('social/avatar.png', 800, 800, () => draw(avatar, { width: 800, background, scale: 0.6 }));
+    const behind = iconBackground(config, palette);
+    const avatar = await logoFor(await loadMark(config, logo, new Report()), behind);
+    out.emitPng('social/avatar.png', 800, 800, () => draw(avatar, { width: 800, background: behind, scale: 0.6 }));
   }
 }

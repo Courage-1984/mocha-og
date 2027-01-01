@@ -7,6 +7,9 @@ export interface Pixels {
   height: number;
 }
 
+/** `fast` is a PNG that is only used while drawing, so its size does not matter. */
+export type PictureKind = 'png' | 'jpeg' | 'fast';
+
 /** What the engine needs from its surroundings. Everything else is shared by Node and the browser. */
 export interface Platform {
   /** Turn a path from the config into one that readFile accepts. */
@@ -20,8 +23,8 @@ export interface Platform {
   render(svg: string): Pixels;
   /** Decode a PNG, WebP or JPEG, turned the right way up. The alpha is not premultiplied. */
   decode(data: Uint8Array): Promise<Pixels & { format: string }>;
-  /** Write a PNG, as small as possible. Expects alpha that is not premultiplied. */
-  encode(pixels: Pixels): Promise<Uint8Array>;
+  /** Write a picture file. Expects alpha that is not premultiplied. */
+  encode(pixels: Pixels, as?: PictureKind): Promise<Uint8Array>;
   /** Draw an HTML card template. Needs a separate browser, so only Node has it. */
   screenshot?(html: string, width: number, height: number): Promise<Uint8Array>;
   /** Free anything a build started. */

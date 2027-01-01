@@ -3,6 +3,8 @@ import { h, img, type CardContext, type CardTemplate, type Child, type Element }
 
 const PAD = 72;
 const oneLine = (maxWidth: number) => ({ display: 'block', lineClamp: 1, maxWidth, wordBreak: 'break-all' });
+/** Dark enough everywhere for white text on a white photo, and darkest where the small text is. */
+const SHADE = 'linear-gradient(to bottom, rgba(10,10,10,0.66), rgba(10,10,10,0.56) 30%, rgba(10,10,10,0.74) 62%, rgba(10,10,10,0.9))';
 
 interface Layout {
   tag?: string;
@@ -13,13 +15,15 @@ interface Layout {
 
 /** Shared frame: site name on top, title in the middle, details below, picture or logo panel beside it. */
 async function card(ctx: CardContext, { tag, footer, footerHeight }: Layout): Promise<Element> {
-  const { width, height, colors, site, page, image, style } = ctx;
+  const { width, height, colors, site, page, style } = ctx;
   const heading = page.shareTitle ?? page.title;
   const about = page.shareDescription ?? page.description;
   const tall = height >= width;
-  const panel = image || style === 'split' ? Math.round((tall ? height : width) * 0.38) : 0;
+  const photo = style === 'photo' ? ctx.imageAt : undefined;
+  const centered = style === 'centered';
+  const panel = !photo && (ctx.imageAt || style === 'split') ? Math.round((tall ? height : width) * 0.38) : 0;
   const room = width - (tall ? 0 : panel) - PAD * 2;
-  const showLogo = style !== 'split' || Boolean(image);
+  const showLogo = style !== 'split' || Boolean(ctx.imageAt);
 
   // The title comes first: it only leaves the description more lines while it still fits itself.
   const small = tall ? 30 : 24;
@@ -45,38 +49,60 @@ async function card(ctx: CardContext, { tag, footer, footerHeight }: Layout): Pr
       })
     : undefined;
 
+  const strong = { fontFamily: ctx.headingFont, fontWeight: 700 };
+  // Satori sizes a single line to its text, so that needs centring as a box too.
+  const middle = centered && { textAlign: 'center', justifyContent: 'center' };
+  const row = { alignItems: 'center', ...(centered && { justifyContent: 'center' }) };
+  // A wide logo nearly always holds the name already.
+  const wide = showLogo && (await ctx.wideLogo?.(64, Math.min(room, 560)));
   const content = h(
     'div',
     { flex: 1, flexDirection: 'column', justifyContent: 'space-between', padding: PAD },
     h(
       'div',
-      { alignItems: 'center', height: 72 },
-      showLogo && img(await ctx.logoAt(72), 72, 72, { [ctx.rtl ? 'marginLeft' : 'marginRight']: 20 }),
-      h('div', { ...oneLine(room - 92), fontSize: 32, fontWeight: 700 }, site.name),
+      { ...row, height: 72 },
+      ...(wide
+        ? [img(wide.src, wide.width, wide.height)]
+        : [
+            showLogo && img(await ctx.logoAt(72), 72, 72, { [ctx.rtl ? 'marginLeft' : 'marginRight']: 20 }),
+            h('div', { ...oneLine(room - 92), ...strong, fontSize: 32 }, site.name),
+          ]),
     ),
     h(
       'div',
       { flexDirection: 'column' },
-      tag && h('div', { alignSelf: 'flex-start', marginBottom: 24, padding: '8px 20px', borderRadius: 999, fontSize: 24, fontWeight: 700, backgroundColor: colors.theme, color: colors.onTheme }, h('div', oneLine(room - 40), tag)),
-      h('div', title.style, heading),
-      description && h('div', { ...description.style, marginTop: 24, color: colors.muted }, about),
+      tag && h('div', { alignSelf: centered ? 'center' : 'flex-start', marginBottom: 24, padding: '8px 20px', borderRadius: 999, ...strong, fontSize: 24, backgroundColor: colors.theme, color: colors.onTheme }, h('div', oneLine(room - 40), tag)),
+      h('div', { ...title.style, ...middle }, heading),
+      description && h('div', { ...description.style, ...middle, marginTop: 24, color: colors.muted }, about),
     ),
-    h('div', { alignItems: 'center', height: footerHeight, fontSize: 26, color: colors.muted }, ...footer(room)),
+    h('div', { ...row, height: footerHeight, fontSize: 26, color: colors.muted }, ...footer(room)),
   );
+
+  if (photo) {
+    // Positioned boxes are painted last, so the text has to sit in one too.
+    const full = { position: 'absolute', left: 0, top: 0 };
+    return h(
+      'div',
+      { width, height, backgroundColor: colors.background, color: colors.text },
+      img(await photo(width, height), width, height, full),
+      h('div', { ...full, width, height, backgroundImage: SHADE }),
+      h('div', { ...full, width, height }, content),
+    );
+  }
   const box = tall ? { width, height: panel } : { width: panel, height };
-  const mark = Math.round(Math.min(box.width, box.height) * 0.62);
+  const mark = Math.round(Math.min(box.width, box.height) * (ctx.wideLogo ? 0.8 : 0.62));
   const side = panel
-    ? image
-      ? img(image, box.width, box.height, { objectFit: 'cover' })
+    ? ctx.imageAt
+      ? img(await ctx.imageAt(box.width, box.height), box.width, box.height)
       : h('div', { ...box, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.theme }, img(await ctx.logoAt(mark, 'theme'), mark, mark))
     : undefined;
   return h(
     'div',
-    { width, height, flexDirection: tall ? 'column' : 'row', backgroundColor: colors.background, color: colors.text },
+    { width, height, flexDirection: tall ? 'column' : 'row', color: colors.text, ...ctx.surface },
     tall && side,
     content,
     !tall && side,
-    style === 'clean' && h('div', { position: 'absolute', left: 0, bottom: 0, width, height: 12, backgroundColor: colors.theme }),
+    (style === 'clean' || style === 'photo' || centered) && h('div', { position: 'absolute', left: 0, bottom: 0, width, height: 12, backgroundColor: colors.theme }),
   );
 }
 
@@ -102,7 +128,7 @@ const product: CardTemplate = (ctx) => {
     tag: page.tag,
     footerHeight: price || page.cta ? 64 : 36,
     footer: (width) => [
-      price && h('div', { flexShrink: 0, fontSize: 44, fontWeight: 700, color: colors.text, [ctx.rtl ? 'marginLeft' : 'marginRight']: 28 }, price),
+      price && h('div', { flexShrink: 0, fontFamily: ctx.headingFont, fontSize: 44, fontWeight: 700, color: colors.text, [ctx.rtl ? 'marginLeft' : 'marginRight']: 28 }, price),
       page.cta
         ? h('div', { padding: '14px 28px', borderRadius: 12, fontWeight: 700, backgroundColor: colors.theme, color: colors.onTheme }, h('div', oneLine(price ? width * 0.55 : width - 56), page.cta))
         : h('div', oneLine(price ? width * 0.55 : width), shownAddress(site.url)),
@@ -117,22 +143,40 @@ export async function banner(ctx: CardContext, safe: { width: number; height: nu
   const { width, height, colors, site } = ctx;
   const size = Math.round(Math.min(safe.height * 0.6, safe.width * 0.2));
   const gap = Math.round(size * 0.25);
-  const room = safe.width - size - gap;
   const px = (n: number) => Math.round(size * n);
-  const name = await ctx.fit(site.name, { width: room, sizes: [0.5, 0.4, 0.3, 0.22].map(px), maxLines: 2, preferLines: 1, bold: true });
-  const line = tagline ? await ctx.fit(tagline, { width: room, sizes: [0.2, 0.17, 0.14].map(px), maxLines: 3, preferLines: 2 }) : undefined;
   // The measured width is a limit. Dropping it lets the group centre itself.
-  const shrink = (style: Record<string, unknown>) => ({ ...style, width: undefined, maxWidth: room });
-  return h(
-    'div',
-    { width, height, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, color: colors.text },
+  const shrink = (style: Record<string, unknown>, maxWidth: number) => ({ ...style, width: undefined, maxWidth });
+  const frame = (...children: Child[]) =>
+    h(
+      'div',
+      { width, height, alignItems: 'center', justifyContent: 'center', color: colors.text, ...ctx.surface },
+      ...children,
+      ctx.style !== 'bold' && h('div', { position: 'absolute', left: 0, bottom: 0, width, height: Math.max(6, Math.round(height * 0.015)), backgroundColor: colors.theme }),
+    );
+  const fitLine = (room: number) => ctx.fit(tagline, { width: room, sizes: [0.2, 0.17, 0.14].map(px), maxLines: 3, preferLines: 2 });
+
+  const wide = await ctx.wideLogo?.(px(0.62), safe.width * 0.8);
+  if (wide) {
+    const line = tagline ? await fitLine(safe.width) : undefined;
+    return frame(
+      h(
+        'div',
+        { flexDirection: 'column', alignItems: 'center' },
+        img(wide.src, wide.width, wide.height),
+        line && h('div', { ...shrink(line.style, safe.width), textAlign: 'center', marginTop: px(0.2), color: colors.muted }, tagline),
+      ),
+    );
+  }
+  const room = safe.width - size - gap;
+  const name = await ctx.fit(site.name, { width: room, sizes: [0.5, 0.4, 0.3, 0.22].map(px), maxLines: 2, preferLines: 1, bold: true });
+  const line = tagline ? await fitLine(room) : undefined;
+  return frame(
     img(await ctx.logoAt(size), size, size),
     h(
       'div',
       { flexDirection: 'column', [ctx.rtl ? 'marginRight' : 'marginLeft']: gap },
-      h('div', shrink(name.style), site.name),
-      line && h('div', { ...shrink(line.style), marginTop: px(0.06), color: colors.muted }, tagline),
+      h('div', shrink(name.style, room), site.name),
+      line && h('div', { ...shrink(line.style, room), marginTop: px(0.06), color: colors.muted }, tagline),
     ),
-    ctx.style !== 'bold' && h('div', { position: 'absolute', left: 0, bottom: 0, width, height: Math.max(6, Math.round(height * 0.015)), backgroundColor: colors.theme }),
   );
 }

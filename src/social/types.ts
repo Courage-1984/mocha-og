@@ -32,8 +32,16 @@ export interface CardContext {
   logo: string;
   /** Logo drawn at an exact pixel size, which is sharper than scaling `logo`. */
   logoAt(size: number, on?: 'background' | 'theme'): Promise<string>;
-  /** PNG data URI of page.image. */
+  /** Wide logos only: the logo at a height, no wider than a limit, without empty space around it. */
+  wideLogo?(height: number, maxWidth: number): Promise<{ src: string; width: number; height: number }>;
+  /** Data URI of page.image. */
   image?: string;
+  /** page.image cut and resized to fill a box exactly. Only there when the page has a picture. */
+  imageAt?(width: number, height: number): Promise<string>;
+  /** Background of the card, as styles: social.background in the card's own colours. */
+  surface: Record<string, unknown>;
+  /** Font family for titles and names. `fit` uses it for bold text. */
+  headingFont: string;
   style: CardStyle;
   /** Language of the page, such as en_ZA. */
   locale: string;

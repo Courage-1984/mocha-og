@@ -65,6 +65,33 @@ textarea { resize: vertical; }
 .choice span { display: block; padding: 8px 14px; border: 1px solid var(--edge); border-radius: 10px; }
 .choice :checked + span { background: var(--roast); border-color: var(--roast); color: var(--on-roast); font-weight: 700; }
 .choice :focus-visible + span { outline: 3px solid var(--roast); outline-offset: 2px; }
+.looks legend { font-weight: 700; font-size: 0.9rem; margin-bottom: 6px; }
+.looks > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.looks > div:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.looks label { position: relative; display: grid; gap: 4px; justify-items: center; cursor: pointer; font-size: 0.9rem; }
+.looks input { position: absolute; opacity: 0; }
+.looks :checked ~ .look { outline: 3px solid var(--roast); outline-offset: 2px; }
+.looks :focus-visible ~ .look { outline: 3px dashed var(--ink); outline-offset: 2px; }
+.looks label:has(:checked) { font-weight: 700; }
+/* A tiny card: i is the logo, b the title, em the panel or picture. */
+.look { position: relative; display: grid; align-content: center; gap: 4px; width: 100%; aspect-ratio: 1200 / 630; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 6px; overflow: hidden; background: var(--b, #fff); }
+.look i { width: 8px; height: 8px; margin-bottom: 2px; border-radius: 50%; background: var(--t, #7a3f22); }
+.look b { width: 62%; height: 4px; border-radius: 2px; background: var(--x, #222); }
+.look b + b { width: 44%; opacity: 0.6; }
+.look em { position: absolute; }
+.look.clean em, .look.centered em { inset: auto 0 0; height: 4px; background: var(--t, #7a3f22); }
+.look.bold { background: var(--t, #7a3f22); }
+.look.bold i, .look.bold b { background: #fff; }
+.look.split em { inset: 0 0 0 auto; width: 36%; background: var(--t, #7a3f22); }
+.look.split b { width: 46%; }
+.look.split b + b { width: 34%; }
+.look.centered { justify-items: center; }
+.look.photo { background: linear-gradient(#0006, #000c), radial-gradient(circle at 70% 45%, #f4e3c8 0 22%, #8a5a34 23% 40%, #b98a5c 41%); }
+.look.photo i, .look.photo b { background: #fff; }
+.look.gradient { background: linear-gradient(135deg, var(--b, #fff) 25%, color-mix(in oklab, var(--b, #fff), var(--t, #7a3f22) 40%)); }
+.look.dots { background: radial-gradient(circle, color-mix(in oklab, var(--b, #fff), var(--t, #7a3f22) 45%) 1px, transparent 1.5px) 0 0 / 8px 8px, var(--b, #fff); }
+.look.grid { background: linear-gradient(to right, color-mix(in oklab, var(--b, #fff), var(--t, #7a3f22) 30%) 1px, transparent 1px) 0 0 / 12px 12px, linear-gradient(color-mix(in oklab, var(--b, #fff), var(--t, #7a3f22) 30%) 1px, transparent 1px) 0 0 / 12px 12px, var(--b, #fff); }
+input[type='range'] { width: 100%; }
 .toggle { display: flex; gap: 10px; align-items: center; min-height: 32px; cursor: pointer; }
 .toggle input { width: 20px; height: 20px; flex: none; margin: 0; }
 

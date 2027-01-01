@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { expect, it } from 'vitest';
 import { build } from '../../src/build.js';
 import { loadConfig } from '../../src/config/load.js';
+import { imageSize } from '../../src/pixels.js';
 import { file, menu, page, save, square, studio } from './setup.js';
 
 /** Largest and average difference between two pictures, on premultiplied colours from 0 to 255. */
@@ -34,6 +35,8 @@ const shared = {
   ],
 };
 
+const WIDE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 120"><rect x="5" y="15" width="90" height="90" rx="20" fill="#0066cc"/><path d="M120 30h22v60h-22zM160 30h60v60h-60zM240 30h60v60h-60zM320 30h60v60h-60z" fill="#112233"/></svg>';
+
 /** Each project sits in a test file of its own, so that they run at the same time. */
 export const parity = (extra: object) => studio(() => {
   it('makes the same files as the command line tool, and passes projects both ways', async () => {
@@ -47,7 +50,7 @@ export const parity = (extra: object) => studio(() => {
       };
       const logo = Buffer.from(await readFile('examples/logi-ink/logo.svg'));
       const config = { ...shared, ...extra };
-      const project = zipSync({ 'mocha-og.config.json': strToU8(JSON.stringify(config)), ...entries, 'logo/logo.svg': logo });
+      const project = zipSync({ 'mocha-og.config.json': strToU8(JSON.stringify(config)), ...entries, 'logo/logo.svg': logo, 'logo/wide.svg': Buffer.from(WIDE) });
       await menu();
       await page.getByLabel('Import project').setInputFiles(file('p.zip', project));
       await page.getByAltText('Share image for Launch 🎉 day').waitFor();
@@ -75,6 +78,10 @@ export const parity = (extra: object) => studio(() => {
           const { max, average } = await difference(ours, web[path]!);
           expect(max, path).toBeLessThanOrEqual(3);
           expect(average, path).toBeLessThan(0.1);
+        } else if (path.endsWith('.jpg')) {
+          // Every browser has its own JPEG encoder, so only the picture as a whole can match.
+          expect((await difference(ours, web[path]!)).average, path).toBeLessThan(6);
+          expect(imageSize(web[path]!), path).toEqual(imageSize(ours));
         } else if (path.endsWith('.ico')) expect(web[path]!.length, path).toBeGreaterThan(500);
         else if (!/\.svg$/.test(path) && path !== 'preview.html') expect(Buffer.from(web[path]!).toString(), path).toBe(ours.toString());
       }

@@ -1,6 +1,6 @@
 import type { Config } from './config/schema.js';
 import { contrast } from './palette/color.js';
-import { shrinkTo } from './pixels.js';
+import { crop, shrinkTo } from './pixels.js';
 import { platform } from './platform/index.js';
 import { compose, bitmapLogo, drawPixels, mono, parseSvg, type Svg } from './svg.js';
 import { dataUri, hash, MochaError, toBytes, toText, type Report } from './util.js';
@@ -31,9 +31,11 @@ export interface Logo {
 const DARK_TAB = '#202124';
 const LIGHT_TAB = '#ffffff';
 
-const logoSpec = (config: Config): { src: string; black?: string; white?: string; dark?: string } =>
+const logoSpec = (config: Config): { src: string; icon?: string; black?: string; white?: string; dark?: string } =>
   typeof config.logo === 'string' ? { src: config.logo } : config.logo;
-export const isVectorLogo = (config: Config) => logoSpec(config).src.toLowerCase().endsWith('.svg');
+const isSvg = (path: string) => path.toLowerCase().endsWith('.svg');
+/** Whether favicons are made from an SVG. */
+export const isVectorIcon = (config: Config) => isSvg(logoSpec(config).icon ?? logoSpec(config).src);
 
 /** Straight RGBA pixels of the logo, on a transparent square. */
 export const logoPixels = (svg: Svg, size = 96): Uint8Array => drawPixels(svg, { width: size }).data;
@@ -69,14 +71,14 @@ function edgeColor(px: Uint8Array): string | undefined {
 
 export async function loadLogo(config: Config, report: Report): Promise<Logo> {
   const spec = logoSpec(config);
-  const vector = isVectorLogo(config);
+  const vector = isSvg(spec.src);
   const versions: string[] = [];
   const read = async (path: string): Promise<{ svg: Svg; text: string }> => {
     const file = platform().resolve(config.root, path);
     const data = await platform().readFile(file).catch(() => { throw new MochaError(`Logo not found: ${file}`); });
     versions.push(hash(data));
     try {
-      if (path.toLowerCase().endsWith('.svg')) {
+      if (isSvg(path)) {
         const text = toText(data).replace(/^\uFEFF/, '');
         const svg = parseSvg(text);
         platform().render(compose(svg, { width: 16 })); // Fails here if the markup is broken.
@@ -118,6 +120,56 @@ export async function loadLogo(config: Config, report: Report): Promise<Logo> {
   return { ...logo, ...(dark && { dark }), ...(light && { light }) };
 }
 
+/** The logo for favicons, app icons and the profile picture: the symbol on its own when there is one. */
+export async function loadMark(config: Config, logo: Logo, report: Report): Promise<Logo> {
+  const { icon } = logoSpec(config);
+  return icon ? loadLogo({ ...config, logo: { src: icon } }, report) : logo;
+}
+
+/** The part of a logo that has ink in it, in the logo's own units. */
+function inkBox(svg: Svg): Svg['box'] {
+  const size = 256;
+  const px = logoPixels(svg, size);
+  let [left, top, right, bottom] = [size, size, -1, -1];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (px[(y * size + x) * 4 + 3]! < 16) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  }
+  const [x, y, w, h] = svg.box;
+  if (right < 0) return svg.box;
+  const unit = Math.max(w, h) / size;
+  const [fromX, fromY] = [x - (size * unit - w) / 2, y - (size * unit - h) / 2];
+  // One pixel of room, as soft edges reach a little further than what was counted.
+  const start = [Math.max(x, fromX + (left - 1) * unit), Math.max(y, fromY + (top - 1) * unit)] as const;
+  const end = [Math.min(x + w, fromX + (right + 2) * unit), Math.min(y + h, fromY + (bottom + 2) * unit)] as const;
+  return [start[0], start[1], end[0] - start[0], end[1] - start[1]];
+}
+
+/** How many times as wide as it is tall the visible part of a logo is. */
+export function inkRatio(logo: Pick<Logo, 'color'>): number {
+  const [, , w, h] = inkBox(logo.color);
+  return w / h;
+}
+
+/** Cut the empty space around a logo. Leaves logos alone that have hardly any. */
+export function trim(svg: Svg): Svg {
+  const box = inkBox(svg);
+  const [x, y, w, h] = svg.box;
+  if (Math.max(box[2], box[3]) > Math.max(w, h) * 0.94) return svg;
+  if (!svg.bitmap) return { ...svg, box };
+  const [left, top, right, bottom] = [Math.floor(box[0] - x), Math.floor(box[1] - y), Math.ceil(box[0] - x + box[2]), Math.ceil(box[1] - y + box[3])];
+  const bitmap = crop(svg.bitmap, left, top, Math.min(w, right) - left, Math.min(h, bottom) - top);
+  return { ...svg, bitmap, box: [0, 0, bitmap.width, bitmap.height] };
+}
+export const trimLogo = (logo: Logo): Logo => ({
+  ...logo, color: trim(logo.color), black: trim(logo.black), white: trim(logo.white), ...(logo.dark && { dark: trim(logo.dark) }), ...(logo.light && { light: trim(logo.light) }),
+});
+
 /** Share of the visible logo whose contrast with a background is under a limit, 0-1. */
 function shareBelow(logo: Pick<Logo, 'color'>, background: string, limit: number): number {
   const px = logoPixels(logo.color, 48);
@@ -152,11 +204,11 @@ export async function tileFor(logo: Logo, background: string, preferred: string)
 }
 
 /** SVG favicon that swaps to the dark variant when the browser theme is dark. */
-export function themedFavicon(logo: Logo): string {
-  const light = compose(logo.light ?? logo.color, { width: 512 });
+export function themedFavicon(logo: Logo, scale = 1): string {
+  const light = compose(logo.light ?? logo.color, { width: 512, scale });
   if (!logo.dark) return light;
   // As an image, the second logo cannot clash with ids or styles in the first.
-  const dark = dataUri(toBytes(compose(logo.dark, { width: 512 })), 'image/svg+xml');
+  const dark = dataUri(toBytes(compose(logo.dark, { width: 512, scale })), 'image/svg+xml');
   const style = '<style>#mocha-dark{display:none}@media (prefers-color-scheme:dark){#mocha-light{display:none}#mocha-dark{display:inline}}</style>';
   const inner = light.slice(light.indexOf('>') + 1, light.lastIndexOf('</svg>'));
   return `${light.slice(0, light.indexOf('>') + 1)}${style}<g id="mocha-light">${inner}</g><image id="mocha-dark" href="${dark}" width="512" height="512"/></svg>`;

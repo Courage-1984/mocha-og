@@ -29,4 +29,5 @@ export function pageSlug(path: string): string {
   const clean = parts.map((p) => p.replace(/\.html?$/, '').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || '-');
   return clean.join('/') || 'index';
 }
-export const cardPath = (page: Page) => `og/${pageSlug(page.path)}.png`;
+/** Cards with a picture are JPEG files. As PNG they are often too large for chat apps. */
+export const cardPath = (page: Pick<Page, 'path' | 'image'>, suffix = '') => `og/${pageSlug(page.path)}${suffix}.${page.image ? 'jpg' : 'png'}`;

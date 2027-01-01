@@ -56,6 +56,8 @@ export const configSchema = z.strictObject({
     z.strictObject({
       /** SVG is best. PNG, WebP and JPEG work, without the SVG outputs. */
       src: z.string(),
+      /** Just the symbol, for favicons, app icons and the profile picture. Useful when the logo is wide. */
+      icon: z.string().optional(),
       black: z.string().optional(),
       white: z.string().optional(),
       /** Shown by favicon.svg in dark browser tabs. */
@@ -73,7 +75,19 @@ export const configSchema = z.strictObject({
       text: color.optional(),
     })
     .default({}),
-  icons: z.strictObject({ preset: z.enum(['lean', 'full']).default('lean') }).prefault({}),
+  icons: z
+    .strictObject({
+      preset: z.enum(['lean', 'full']).default('lean'),
+      /** Cut empty space around the logo in browser tab icons. */
+      trim: z.boolean().default(true),
+      /** Put browser tab icons on a coloured shape. */
+      shape: z.enum(['none', 'rounded', 'circle']).default('none'),
+      /** Colour behind shaped tab icons, app icons and the profile picture. Defaults to colors.background. */
+      background: color.optional(),
+      /** Space around the logo in browser tab icons, as a share of the icon. */
+      padding: z.number().min(0).max(0.4).optional(),
+    })
+    .prefault({}),
   /** Generated public path -> hand-made file that replaces it. */
   overrides: z.record(z.string(), z.string()).default({}),
   organization: z
@@ -98,12 +112,15 @@ export const configSchema = z.strictObject({
   social: z
     .strictObject({
       /** Look of the built-in cards. */
-      style: z.enum(['clean', 'bold', 'split']).default('clean'),
+      style: z.enum(['clean', 'bold', 'split', 'centered', 'photo']).default('clean'),
+      background: z.enum(['plain', 'gradient', 'dots', 'grid']).default('plain'),
+      /** Font for titles and names. The rest is set in Inter. */
+      font: z.enum(['inter', 'bricolage-grotesque', 'space-grotesk', 'fraunces', 'playfair-display', 'jetbrains-mono']).default('inter'),
       square: z.boolean().default(true),
       banners: z.boolean().default(true),
       tagline: z.string().optional(),
-      /** TTF, OTF, WOFF or WOFF2 files. */
-      fonts: z.strictObject({ regular: z.string(), bold: z.string() }).optional(),
+      /** Your own font, used for everything. TTF, OTF, WOFF or WOFF2 files. */
+      fonts: z.strictObject({ regular: z.string(), bold: z.string().optional() }).optional(),
       /** Fonts for characters the main font lacks, such as Hebrew or Japanese. */
       fallbackFonts: z.array(z.string()).default([]),
       /** Folder of emoji SVGs named by code point. Found by itself when @twemoji/svg is installed. */

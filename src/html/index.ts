@@ -67,7 +67,7 @@ export const isSiteFile = (file: string, output?: string) =>
 /** Tells which share images an earlier run put on the site: those our own block points at. They can be replaced safely. */
 export function ourCards(pages: Iterable<string>): (name: string) => boolean {
   const blocks = [...pages].flatMap((html) => html.match(BLOCK) ?? []).join('\n');
-  return (name) => /(^|\/)og\/.+\.png$/.test(name) && blocks.includes(`/${encodeURI(name.replace(/-square\.png$/, '.png'))}`);
+  return (name) => /(^|\/)og\/.+\.(png|jpg)$/.test(name) && blocks.includes(`/${encodeURI(name.replace(/-square(\.\w+)$/, '$1'))}`);
 }
 
 /** "fr" -> "fr_FR". A bare language that matches the site's own keeps the site's country. */

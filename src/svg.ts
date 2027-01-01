@@ -1,5 +1,5 @@
 import { place, premultiply, resize, unpremultiply } from './pixels.js';
-import { platform, type Pixels } from './platform/index.js';
+import { platform, type PictureKind, type Pixels } from './platform/index.js';
 import { MochaError } from './util.js';
 
 export interface Svg {
@@ -83,7 +83,7 @@ export function mono(svg: Svg, color: string): Svg {
   };
 }
 
-export const rasterize = async (svg: string): Promise<Uint8Array> => platform().encode(unpremultiply(platform().render(svg)));
+export const rasterize = async (svg: string, as?: PictureKind): Promise<Uint8Array> => platform().encode(unpremultiply(platform().render(svg)), as);
 
 /** Resize a bitmap logo and centre it on its canvas. */
 function drawBitmap(svg: Svg, bitmap: Pixels, options: ComposeOptions): Pixels {
@@ -118,6 +118,6 @@ export function drawPixels(svg: Svg, options: ComposeOptions): Pixels {
 }
 
 /** Draw a logo at an exact size as PNG. */
-export async function draw(svg: Svg, options: ComposeOptions): Promise<Uint8Array> {
-  return svg.bitmap || oversized(svg, options) ? platform().encode(drawPixels(svg, options)) : rasterize(compose(svg, options));
+export async function draw(svg: Svg, options: ComposeOptions, as?: PictureKind): Promise<Uint8Array> {
+  return svg.bitmap || oversized(svg, options) ? platform().encode(drawPixels(svg, options), as) : rasterize(compose(svg, options), as);
 }

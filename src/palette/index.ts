@@ -122,6 +122,9 @@ export function parsePalette(input: string): Swatch[] {
   return swatches;
 }
 
+/** Colour behind app icons and shaped tab icons. */
+export const iconBackground = (config: Config, palette: Palette) => (config.icons.background ? toHex(config.icons.background) : palette.background);
+
 const ROLES: Record<keyof Palette, RegExp> = {
   theme: /\b(theme|primary|brand)\b/i,
   accent: /\b(accent|secondary)\b/i,

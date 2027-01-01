@@ -82,6 +82,36 @@ export function Choice<T extends string>({ label, value, options, onChange }: { 
   );
 }
 
+/** Like Choice, with a small drawing of each option. `look` names its style. */
+export function Looks<T extends string>({ label, value, options, onChange, colors }: { label: string; value: T; options: [T, string][]; onChange(v: T): void; colors?: { theme: string; background: string; text: string } }) {
+  const name = useId();
+  const style = colors && { '--t': colors.theme, '--b': colors.background, '--x': colors.text };
+  return (
+    <fieldset class="looks" style={style as never}>
+      <legend>{label}</legend>
+      <div>
+        {options.map(([key, text]) => (
+          <label key={key}>
+            <input type="radio" name={name} checked={value === key} onChange={() => onChange(key)} />
+            <span class={`look ${key}`} aria-hidden="true"><i /><b /><b /><em /></span>
+            {text}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function Slider({ label, value, max, onChange }: { label: string; value: number; max: number; onChange(v: number): void }) {
+  const id = useId();
+  return (
+    <div class="field">
+      <label for={id}>{label}<span class="count">{value}%</span></label>
+      <input id={id} type="range" min={0} max={max} value={value} onInput={(e) => onChange(Number(e.currentTarget.value))} />
+    </div>
+  );
+}
+
 export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange(v: boolean): void }) {
   return (
     <label class="toggle">

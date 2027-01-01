@@ -6,6 +6,7 @@ export interface Check {
 }
 
 const RULES: [RegExp, Section, string?][] = [
+  [/^The logo is ([\d.]+ times as \w+ as it is \w+), so/, 'logo', 'Your logo is $1, so it is hard to read in a browser tab. Add just the symbol under Logo.'],
   [/^The black and white logo variants lose/, 'logo', 'The black and white versions of your logo lose the detail inside it. Add your own versions under Logo.'],
   [/^The logo fills its whole canvas/, 'logo', 'Your logo has a solid background, so it has no usable black or white version. Use a logo with a transparent background, or add your own versions.'],
   [/^The logo contains live text/, 'logo', 'Your logo contains live text, which may be missing here. In your design app, convert the text to outlines and export it again.'],

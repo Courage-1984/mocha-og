@@ -63,9 +63,16 @@ export const nodePlatform: Platform = {
     const { data: pixels, info } = await sharp(data).rotate().toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     return { data: pixels, width: info.width, height: info.height, format };
   },
-  encode(pixels) {
+  async encode(pixels, as = 'png') {
     const picture = sharp(pixels.data, { raw: { width: pixels.width, height: pixels.height, channels: 4 } });
-    return (isOpaque(pixels) ? picture.removeAlpha() : picture).png({ compressionLevel: 9 }).toBuffer();
+    if (as === 'jpeg') return picture.removeAlpha().jpeg({ quality: 88, chromaSubsampling: '4:4:4', mozjpeg: true }).toBuffer();
+    if (isOpaque(pixels)) picture.removeAlpha();
+    if (as === 'fast') return picture.png({ compressionLevel: 1 }).toBuffer();
+    const plain = await picture.clone().png({ compressionLevel: 9 }).toBuffer();
+    if (plain.length < 150_000) return plain;
+    // Filters help with gradients and photos and hurt flat colours, so only large files are worth a second try.
+    const filtered = await picture.png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer();
+    return filtered.length < plain.length ? filtered : plain;
   },
   async screenshot(html, width, height) {
     const page = await (await (browser ??= launch())).newPage({ viewport: { width, height } });

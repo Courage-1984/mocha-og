@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { pngSize } from '../../src/pixels.js';
+import { imageSize } from '../../src/pixels.js';
 import { BANNERS, cardPath, pageSlug } from '../../src/social/sizes.js';
 import { toBytes, toText } from '../../src/util.js';
 import type { Check, Section } from './checks.js';
@@ -46,12 +46,12 @@ export function Previews({ config, preview, page, setPage }: { config: Draft; pr
           <h3>When someone shares a link</h3>
           <div class="shares">
             <figure class="post">
-              <Picture data={card} name="card.png" alt={`Share image for ${current.title}`} />
+              <Picture data={card} name={card ? cardPath(current as never) : 'card.png'} alt={`Share image for ${current.title}`} />
               <div><small>{host}</small><b>{shareTitle}</b><p>{current.shareDescription || current.description}</p></div>
               <figcaption>Large card, as on LinkedIn, Facebook and Slack</figcaption>
             </figure>
             <figure class="chat">
-              <div class="bubble"><Picture data={card} name="card.png" alt="" /><b>{cut(shareTitle, 65)}</b><small>{host}</small></div>
+              <div class="bubble"><Picture data={card} name={card ? cardPath(current as never) : 'card.png'} alt="" /><b>{cut(shareTitle, 65)}</b><small>{host}</small></div>
               <figcaption>Chat, as on WhatsApp and iMessage</figcaption>
             </figure>
           </div>
@@ -144,7 +144,7 @@ export function AllFiles({ config, tidyConfig, projectFiles, replace, restore, f
   const overrides = config.overrides ?? {};
   const swap = async (name: string, file: { name: string; data: Uint8Array }) => {
     try {
-      const wanted = PARTS.includes(name) ? { width: parseInt(name.slice(8)), height: parseInt(name.slice(8)) } : files[`public/${name}`] && pngSize(files[`public/${name}`]!);
+      const wanted = PARTS.includes(name) ? { width: parseInt(name.slice(8)), height: parseInt(name.slice(8)) } : files[`public/${name}`] && imageSize(files[`public/${name}`]!);
       const svg = /\.svg$/i.test(file.name);
       const ext = name.split('.').pop()!;
       if (wanted) {
@@ -180,13 +180,13 @@ export function AllFiles({ config, tidyConfig, projectFiles, replace, restore, f
               const part = parts.includes(name);
               const own = overrides[name] && projectFiles[overrides[name].replace(/^\.\//, '')];
               const data = part ? own : files[full];
-              const size = data && pngSize(data);
+              const size = data && imageSize(data);
               return (
                 <li key={name}>
-                  <span class={data && /\.(png|svg|ico)$/.test(name) ? 'thumb' : 'thumb none'}>{data && /\.(png|svg|ico)$/.test(name) && <Picture data={data} name={part ? overrides[name] : name} alt="" />}</span>
+                  <span class={data && /\.(png|jpg|svg|ico)$/.test(name) ? 'thumb' : 'thumb none'}>{data && /\.(png|jpg|svg|ico)$/.test(name) && <Picture data={data} name={part ? overrides[name] : name} alt="" />}</span>
                   <span class="what"><code>{name}</code><small>{part ? 'Inside favicon.ico' : `${size ? `${size.width} × ${size.height}, ` : ''}${kb(files[full]!.length)}`}{overrides[name] ? ', yours' : ''}</small></span>
                   <span class="row">
-                  {(full !== name || part) && <Drop class="mini" label="Replace" accept={/\.png$/.test(name) ? '.png,.webp,.jpg,.jpeg,.svg' : `.${name.split('.').pop()}`} onError={fail} onFiles={([f]) => void swap(name, f!)}><span class="sr">{name}: </span></Drop>}
+                  {(full !== name || part) && <Drop class="mini" label="Replace" accept={/\.(png|jpg)$/.test(name) ? '.png,.webp,.jpg,.jpeg,.svg' : `.${name.split('.').pop()}`} onError={fail} onFiles={([f]) => void swap(name, f!)}><span class="sr">{name}: </span></Drop>}
                   {overrides[name] && <button type="button" class="quiet" onClick={() => restore(name)}>Undo replace<span class="sr"> of {name}</span></button>}
                   {!part && <button type="button" class="quiet" onClick={() => download(files[full]!, name.split('/').pop()!)}>Download<span class="sr"> {name}</span></button>}
                   </span>

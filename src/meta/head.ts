@@ -1,6 +1,6 @@
 import type { Config, Page } from '../config/schema.js';
-import { isVectorLogo } from '../logo.js';
-import type { Palette } from '../palette/index.js';
+import { isVectorIcon } from '../logo.js';
+import { iconBackground, type Palette } from '../palette/index.js';
 import { CARD } from '../social/sizes.js';
 import { escapeHtml, type Report } from '../util.js';
 import { buildGraph, validateGraph } from './jsonld.js';
@@ -36,7 +36,7 @@ export function buildHead(config: Config, page: Page, palette: Palette): HeadTag
   link('canonical', url);
 
   link('icon', `${publicPath}favicon.ico`, ' sizes="32x32"');
-  const vector = isVectorLogo(config);
+  const vector = isVectorIcon(config);
   if (vector) link('icon', `${publicPath}favicon.svg`, ' type="image/svg+xml"');
   else link('icon', `${publicPath}icon-192.png`, ' type="image/png" sizes="192x192"');
   link('apple-touch-icon', `${publicPath}apple-touch-icon.png`);
@@ -45,7 +45,7 @@ export function buildHead(config: Config, page: Page, palette: Palette): HeadTag
   if (config.icons.preset === 'full') {
     if (vector) link('mask-icon', `${publicPath}safari-pinned-tab.svg`, ` color="${palette.theme}"`);
     meta('name', 'msapplication-config', `${publicPath}browserconfig.xml`);
-    meta('name', 'msapplication-TileColor', palette.background);
+    meta('name', 'msapplication-TileColor', iconBackground(config, palette));
   }
 
   meta('property', 'og:type', page.type === 'article' ? 'article' : priced ? 'product' : 'website');
@@ -55,7 +55,7 @@ export function buildHead(config: Config, page: Page, palette: Palette): HeadTag
   meta('property', 'og:title', shareTitle);
   meta('property', 'og:description', shareDescription);
   meta('property', 'og:image', image);
-  meta('property', 'og:image:type', 'image/png');
+  meta('property', 'og:image:type', page.image ? 'image/jpeg' : 'image/png');
   meta('property', 'og:image:width', String(CARD.width));
   meta('property', 'og:image:height', String(CARD.height));
   meta('property', 'og:image:alt', shareTitle);

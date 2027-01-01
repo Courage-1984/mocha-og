@@ -7,7 +7,7 @@ import { buildHead, isIconTag, validatePage } from './meta/head.js';
 import { basePath, pageUrl } from './meta/urls.js';
 import { Output, type OutputOptions } from './output.js';
 import { exportTokens, resolvePalette, type Palette } from './palette/index.js';
-import { pngSize } from './pixels.js';
+import { imageSize } from './pixels.js';
 import { platform } from './platform/index.js';
 import { previewHtml } from './preview.js';
 import { buildSocial, cardVersion, pageSlug } from './social/index.js';
@@ -29,7 +29,7 @@ export async function generate(input: Config, report: Report, options: OutputOpt
   const palette = await resolvePalette(input, logo, report);
   const config = { ...input, pages: await Promise.all(input.pages.map(async (p) => ({ ...p, version: await cardVersion(input, p, logo, palette) }))) };
   const out = new Output(config, report, options);
-  await buildIcons(config, logo, palette, out);
+  await buildIcons(config, logo, palette, out, report);
   await buildSocial(config, logo, palette, out, report);
   try {
     await out.run();
@@ -112,7 +112,7 @@ export async function check(config: Config, report: Report, read: (name: string)
     const name = path.startsWith(config.publicPath) ? path.slice(config.publicPath.length) : path;
     const data = await read(name);
     if (!data) return void errors.add(`${from} refers to missing file ${path}`);
-    const real = size && name.endsWith('.png') ? pngSize(data) : undefined;
+    const real = size ? imageSize(data) : undefined;
     if (real && `${real.width}x${real.height}` !== size) errors.add(`${path} should be ${size} but is ${real.width}x${real.height}`);
   };
   const manifest = await read('site.webmanifest');

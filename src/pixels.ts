@@ -100,6 +100,13 @@ export function isOpaque({ data }: Pixels): boolean {
   return true;
 }
 
+/** Cut out a part of a picture. */
+export function crop({ data, width }: Pixels, left: number, top: number, w: number, h: number): Pixels {
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) out.set(data.subarray(((y + top) * width + left) * 4, ((y + top) * width + left + w) * 4), y * w * 4);
+  return { data: out, width: w, height: h };
+}
+
 /** Put a picture on top of another at a position. Both have premultiplied alpha. Changes the lower one. */
 export function place(under: Pixels, over: Pixels, left: number, top: number) {
   for (let y = 0; y < over.height; y++) {
@@ -133,9 +140,37 @@ export function shrinkTo(pixels: Pixels, limit: number): Pixels {
   return unpremultiply(resize(premultiply(pixels), size(pixels.width), size(pixels.height)));
 }
 
-/** Width and height from a PNG header. */
-export function pngSize(data: Uint8Array): { width: number; height: number } | undefined {
-  if (data.length < 24 || data[0] !== 0x89 || data[1] !== 0x50) return undefined;
-  const view = new DataView(data.buffer, data.byteOffset);
-  return { width: view.getUint32(16), height: view.getUint32(20) };
+/** Cut a picture to the shape of a box and resize it to fill it. Takes and gives straight alpha. */
+export function cover(pixels: Pixels, width: number, height: number): Pixels {
+  const factor = Math.max(width / pixels.width, height / pixels.height);
+  const [w, h] = [Math.min(pixels.width, Math.round(width / factor)), Math.min(pixels.height, Math.round(height / factor))];
+  const part = crop(pixels, (pixels.width - w) >> 1, (pixels.height - h) >> 1, w, h);
+  return unpremultiply(resize(premultiply(part), width, height));
+}
+
+/** Kind, width and height of a PNG, JPEG, GIF or WebP file, from its first bytes. */
+export function imageSize(data: Uint8Array): { type: 'png' | 'jpeg' | 'gif' | 'webp'; width: number; height: number } | undefined {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const text = (at: number, length: number) => String.fromCharCode(...data.subarray(at, at + length));
+  try {
+    if (data[0] === 0x89 && text(1, 3) === 'PNG') return { type: 'png', width: view.getUint32(16), height: view.getUint32(20) };
+    if (text(0, 3) === 'GIF') return { type: 'gif', width: view.getUint16(6, true), height: view.getUint16(8, true) };
+    if (text(0, 4) === 'RIFF' && text(8, 4) === 'WEBP') {
+      const kind = text(12, 4);
+      if (kind === 'VP8X') return { type: 'webp', width: 1 + (view.getUint32(24, true) & 0xffffff), height: 1 + (view.getUint32(27, true) & 0xffffff) };
+      if (kind === 'VP8L') return { type: 'webp', width: 1 + (view.getUint32(21, true) & 0x3fff), height: 1 + ((view.getUint32(21, true) >> 14) & 0x3fff) };
+      return { type: 'webp', width: view.getUint16(26, true) & 0x3fff, height: view.getUint16(28, true) & 0x3fff };
+    }
+    if (data[0] !== 0xff || data[1] !== 0xd8) return undefined;
+    // JPEG: skip from block to block until the one that holds the size.
+    for (let at = 2; at < data.length; ) {
+      const marker = view.getUint8(at + 1);
+      if (view.getUint8(at) !== 0xff) return undefined;
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { type: 'jpeg', width: view.getUint16(at + 7), height: view.getUint16(at + 5) };
+      at += marker === 0xff ? 1 : 2 + view.getUint16(at + 2);
+    }
+  } catch {
+    // Cut off before the size.
+  }
+  return undefined;
 }

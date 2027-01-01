@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { contrast } from '../../src/palette/color.js';
 import type { Section } from './checks.js';
 import type { Draft, Files, Preview } from './protocol.js';
-import { Choice, Drop, Field, NumberField, Picture, Toggle } from './ui.js';
+import { Choice, Drop, Field, Looks, NumberField, Picture, Slider, Toggle } from './ui.js';
 
 export interface SettingsProps {
   config: Draft;
@@ -38,7 +38,7 @@ function Group({ id, title, open, focus, children }: { id: Section; title: strin
   );
 }
 
-function LogoSlot({ slot, label, p }: { slot: 'src' | 'black' | 'white' | 'dark'; label: string; p: SettingsProps }) {
+function LogoSlot({ slot, label, p }: { slot: 'src' | 'icon' | 'black' | 'white' | 'dark'; label: string; p: SettingsProps }) {
   const path = logoSpec(p.config)[slot];
   const data = path ? p.files[at(path)] : undefined;
   return (
@@ -51,16 +51,21 @@ function LogoSlot({ slot, label, p }: { slot: 'src' | 'black' | 'white' | 'dark'
   );
 }
 
-function Colour({ name, label, p }: { name: 'theme' | 'accent' | 'background' | 'text'; label: string; p: SettingsProps }) {
-  const own: string = p.config.colors?.[name] ?? '';
+function Colour({ name, label, p, path = `colors.${name}` }: { name: 'theme' | 'accent' | 'background' | 'text'; label: string; p: SettingsProps; path?: string }) {
+  const own: string = path.split('.').reduce<any>((o, k) => o?.[k], p.config) ?? '';
   const shown = p.preview?.palette[name] ?? '#888888';
   return (
     <div class="colour">
-      <input type="color" aria-label={`${label} colour picker`} value={/^#[0-9a-f]{6}$/i.test(own) ? own : shown} onInput={(e) => p.set(`colors.${name}`, e.currentTarget.value)} />
-      <Field label={label} value={own} placeholder={shown} onChange={(v) => p.set(`colors.${name}`, v)} />
+      <input type="color" aria-label={`${label} colour picker`} value={/^#[0-9a-f]{6}$/i.test(own) ? own : shown} onInput={(e) => p.set(path, e.currentTarget.value)} />
+      <Field label={label} value={own} placeholder={shown} onChange={(v) => p.set(path, v)} />
     </div>
   );
 }
+
+const STYLES: [string, string][] = [['clean', 'Clean'], ['bold', 'Bold'], ['split', 'Split'], ['centered', 'Centred'], ['photo', 'Photo']];
+const BACKGROUNDS: [string, string][] = [['plain', 'Plain'], ['gradient', 'Gradient'], ['dots', 'Dots'], ['grid', 'Grid']];
+const FONTS: [string, string][] = [['inter', 'Inter, plain and clear'], ['bricolage-grotesque', 'Bricolage Grotesque, friendly'], ['space-grotesk', 'Space Grotesk, technical'], ['fraunces', 'Fraunces, warm with serifs'], ['playfair-display', 'Playfair Display, elegant'], ['jetbrains-mono', 'JetBrains Mono, like code']];
+const FONT_FILES = '.ttf,.otf,.woff,.woff2';
 
 const TYPES: [string, string][] = [['website', 'Page'], ['article', 'Article'], ['product', 'Product'], ['service', 'Service']];
 
@@ -145,6 +150,8 @@ export function Settings(p: SettingsProps) {
       <Group id="logo" title="Logo" open focus={p.focus}>
         <LogoSlot slot="src" label="logo" p={p} />
         <p class="hint">SVG works best. PNG, WebP and JPEG are fine from 512 pixels. Leave out the background if you can.</p>
+        <LogoSlot slot="icon" label="symbol for small icons" p={p} />
+        <p class="hint">Wide logos are hard to read in a browser tab. Add just the symbol here if you have one.</p>
         <details class="more">
           <summary>Versions for special cases</summary>
           <p class="hint">These are made for you. Add your own if you have better ones.</p>
@@ -190,7 +197,23 @@ export function Settings(p: SettingsProps) {
         </details>
       </Group>
       <Group id="cards" title="Share images" focus={p.focus}>
-        <Choice label="Style" value={social.style ?? 'clean'} options={[['clean', 'Clean'], ['bold', 'Bold'], ['split', 'Split']]} onChange={(v) => set('social.style', v)} />
+        <Looks label="Style" value={social.style ?? 'clean'} options={STYLES} colors={palette} onChange={(v) => set('social.style', v)} />
+        {social.style === 'photo' && !config.pages?.some((page: Draft) => page.image) && <p class="hint">Add a picture to a page, under Pages, to fill its card with it. Pages without one look like Clean.</p>}
+        <Looks label="Background" value={social.background ?? 'plain'} options={BACKGROUNDS} colors={palette} onChange={(v) => set('social.background', v)} />
+        {social.fonts?.regular ? null : (
+          <div class="field">
+            <label for="card-font">Font for titles</label>
+            <select id="card-font" value={social.font ?? 'inter'} onChange={(e) => set('social.font', e.currentTarget.value)}>{FONTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          </div>
+        )}
+        <details class="more" open={Boolean(social.fonts?.regular)}>
+          <summary>Use your own font</summary>
+          <Drop class="small" label={social.fonts?.regular ? 'Change the regular font' : 'Add the regular font (TTF, OTF, WOFF or WOFF2)'} accept={FONT_FILES} onError={fail} onFiles={([f]) => p.attach('social.fonts.regular', 'fonts', f!)} />
+          {social.fonts?.regular && <>
+            <Drop class="small" label={social.fonts.bold ? 'Change the bold font' : 'Add the bold font, for titles'} accept={FONT_FILES} onError={fail} onFiles={([f]) => p.attach('social.fonts.bold', 'fonts', f!)} />
+            <p class="hint">Using {[social.fonts.regular, social.fonts.bold].filter(Boolean).map((f: string) => f.split('/').pop()).join(' and ')}. <button type="button" class="quiet" onClick={() => p.remove('Removed your font.', 'social.fonts')}>Remove your font</button></p>
+          </>}
+        </details>
         {text('social.tagline', 'Line on the profile covers', { placeholder: site.description || 'Same as the site description' })}
         <Toggle label="Square share images too" checked={social.square ?? true} onChange={(v) => set('social.square', v)} />
         <Toggle label="Profile covers and avatar" checked={social.banners ?? true} onChange={(v) => set('social.banners', v)} />
@@ -202,6 +225,11 @@ export function Settings(p: SettingsProps) {
       </Group>
       <Group id="icons" title="Icons" focus={p.focus}>
         <Choice label="Which sizes" value={config.icons?.preset ?? 'lean'} options={[['lean', 'What browsers use today'], ['full', 'Every size, old devices too']]} onChange={(v) => set('icons.preset', v)} />
+        <Choice label="Shape behind browser tab icons" value={config.icons?.shape ?? 'none'} options={[['none', 'None'], ['rounded', 'Rounded'], ['circle', 'Circle']]} onChange={(v) => set('icons.shape', v)} />
+        <Colour name="background" label="Colour behind icons" path="icons.background" p={p} />
+        <p class="hint">Used for phone icons, the profile picture and shaped tab icons.</p>
+        <Slider label="Space around tab icons" value={Math.round((config.icons?.padding ?? { none: 0, rounded: 0.14, circle: 0.2 }[(config.icons?.shape ?? 'none') as 'none']) * 100)} max={40} onChange={(v) => set('icons.padding', v / 100)} />
+        <Toggle label="Cut empty space around the logo in tab icons" checked={config.icons?.trim ?? true} onChange={(v) => set('icons.trim', v)} />
         <p class="hint">To swap in a hand-made icon, open All files and choose Replace.</p>
       </Group>
       <Group id="organisation" title="Organisation" focus={p.focus}>

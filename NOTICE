@@ -2,8 +2,9 @@ The Logi-Ink name and the logo files in examples/logi-ink are the property of
 Logi-Ink. They are included as an example only and are not covered by the MIT
 License. You may not use them to represent your own work.
 
-templates/fonts contains Inter, licensed under the SIL Open Font License 1.1.
-See templates/fonts/OFL.txt.
+templates/fonts contains Inter, Bricolage Grotesque, Space Grotesk, Fraunces,
+Playfair Display and JetBrains Mono, each licensed under the SIL Open Font
+License 1.1. See the OFL files in templates/fonts.
 
 The published studio (web/) also contains:
 - Twemoji graphics, copyright Twitter, Inc and other contributors, licensed under

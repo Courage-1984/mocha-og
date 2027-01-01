@@ -1,4 +1,5 @@
-import { toPixels } from './decode.js';
+import { toJpeg, toPixels } from './decode.js';
+import type { Pixels } from '../../src/platform/index.js';
 import type { Files, Kind, Message, Reply, Requests } from './protocol.js';
 
 const waiting = new Map<number, { resolve(v: any): void; reject(e: Error): void; partial?: (v: any) => void }>();
@@ -21,10 +22,11 @@ function stop(broken: Worker) {
   waiting.clear();
 }
 
-function receive(worker: Worker, { data }: MessageEvent<Reply & { decode?: number; blob: Blob }>) {
-  if (data.decode) {
-    const decoded = data.decode;
-    toPixels(data.blob, pageCanvas).then((pixels) => worker.postMessage({ decoded, pixels }), (e: Error) => worker.postMessage({ decoded, error: e.message }));
+function receive(worker: Worker, { data }: MessageEvent<Reply & { ask?: number; decode?: Blob; encode?: Pixels }>) {
+  if (data.ask) {
+    const answer = data.ask;
+    const work = data.decode ? toPixels(data.decode, pageCanvas).then((pixels) => ({ pixels })) : toJpeg(data.encode!, pageCanvas).then((made) => ({ data: made }));
+    work.then((result) => worker.postMessage({ answer, ...result }), (e: Error) => worker.postMessage({ answer, error: e.message }));
     return;
   }
   const call = waiting.get(data.id);

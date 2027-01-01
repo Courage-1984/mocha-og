@@ -41,7 +41,7 @@ export class Output {
   }
 
   private async override(name: string): Promise<{ file: string; data: Uint8Array } | undefined> {
-    const source = this.config.overrides[name];
+    const source = this.source(name);
     if (!source) return undefined;
     this.uses(name);
     const file = platform().resolve(this.config.root, source);
@@ -52,7 +52,12 @@ export class Output {
     }
   }
 
-  /** The override for a PNG if there is one, else the generated picture. */
+  /** A card with a picture is a .jpg, but an override written for its .png name still counts. */
+  private source(name: string): string | undefined {
+    return this.config.overrides[name] ?? this.config.overrides[name.replace(/\.jpg$/, '.png')];
+  }
+
+  /** The override for a picture if there is one, else the generated picture. */
   async png(name: string, width: number, height: number, make: Make<Uint8Array>): Promise<Uint8Array> {
     const draw = async (): Promise<Made> => {
       const report = new Report();
@@ -66,17 +71,18 @@ export class Output {
   private async picture(name: string, width: number, height: number, make: () => Uint8Array | Promise<Uint8Array>): Promise<Uint8Array> {
     const custom = await this.override(name);
     if (!custom) return make();
-    if (custom.file.toLowerCase().endsWith('.svg')) return rasterize(compose(parseSvg(toText(custom.data)), { width, height }));
+    const as = name.endsWith('.jpg') ? 'jpeg' : 'png';
+    if (custom.file.toLowerCase().endsWith('.svg')) return rasterize(compose(parseSvg(toText(custom.data)), { width, height }), as);
     const picture = await platform().decode(custom.data).catch(() => { throw new MochaError(`Override for ${name} is not a picture: ${custom.file}`); });
     if (picture.width !== width || picture.height !== height) {
       throw new MochaError(`Override for ${name} must be ${width}x${height}, but ${custom.file} is ${picture.width}x${picture.height}.`);
     }
-    return picture.format === 'png' ? custom.data : platform().encode(picture);
+    return picture.format === as ? custom.data : platform().encode(picture, as);
   }
 
   /** Note that an override belongs to this build, even when its file is not made this time. */
   uses(name: string) {
-    if (this.config.overrides[name]) this.used.add(name);
+    for (const key of [name, name.replace(/\.jpg$/, '.png')]) if (this.config.overrides[key]) this.used.add(key);
   }
 
   private queue(name: string, make: () => Promise<Uint8Array | string>) {

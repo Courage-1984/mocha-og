@@ -9,7 +9,7 @@ import { platform } from '../../src/platform/index.js';
 import { isSiteFile, ourCards } from '../../src/html/index.js';
 import { decodeHtml, hash, MochaError, Report, toBytes, toText } from '../../src/util.js';
 import type { Made } from '../../src/output.js';
-import { cleanPath, decoded, files, ready } from './platform.js';
+import { answered, cleanPath, files, ready } from './platform.js';
 import { STALE } from './protocol.js';
 import type { Draft, Files, Kind, Message, Preview, Reply, Requests } from './protocol.js';
 import { unzip, zip } from './zip.js';
@@ -30,12 +30,12 @@ function keysOf(config: Config): (name: string) => string {
   const { pages, social, site, logo, palette, colors, overrides, icons } = config;
   const base = [[...files.keys()].map((name) => [name, hashes.get(name)]), logo, palette, colors, overrides];
   const { banners: _, square: __, tagline, ...look } = social;
-  const byCard = new Map(pages.map((page) => [cardPath(page), page]));
-  for (const name of cache.keys()) if (name.startsWith('og/') && !byCard.has(name.replace(/-square\.png$/, '.png'))) cache.delete(name);
+  const byCard = new Map(pages.flatMap((page) => ['', '-square'].map((suffix) => [cardPath(page, suffix), page])));
+  for (const name of cache.keys()) if (name.startsWith('og/') && !byCard.has(name)) cache.delete(name);
   const icon = JSON.stringify([base, icons]);
-  const cover = JSON.stringify([base, look, site, tagline]);
+  const cover = JSON.stringify([base, icons, look, site, tagline]);
   return (name) => {
-    if (name.startsWith('og/')) return JSON.stringify([base, look, site, byCard.get(name) ?? byCard.get(name.replace(/-square\.png$/, '.png'))]);
+    if (name.startsWith('og/')) return JSON.stringify([base, look, site, byCard.get(name)]);
     return name.startsWith('social/') ? cover : icon;
   };
 }
@@ -73,7 +73,7 @@ async function preview(id: number, draft: Draft): Promise<Preview | undefined> {
   await pause(); // Let newer requests arrive first.
   if (id !== latest) return undefined;
   const config = await resolveConfig(draft, '');
-  const first = new Set(['favicon.svg', 'icon-192.png', 'icon-512-maskable.png', 'apple-touch-icon.png', 'social/avatar.png', ...config.pages.map(cardPath)]);
+  const first = new Set(['favicon.svg', 'icon-192.png', 'icon-512-maskable.png', 'apple-touch-icon.png', 'social/avatar.png', ...config.pages.map((page) => cardPath(page))]);
   const covers = new Set(Object.keys(BANNERS).map((name) => `social/${name}.png`));
   const colors = await extractColors(await loadLogo(config, new Report()));
   try {
@@ -219,7 +219,7 @@ const handlers: { [K in Kind]: (payload: Requests[K]['in'], id: number) => Promi
 
 let queue: Promise<unknown> = Promise.resolve();
 onmessage = ({ data }: MessageEvent<Message>) => {
-  if ('decoded' in data) return decoded(data as never);
+  if ('answer' in data) return answered(data as never);
   const { id, kind, payload } = data;
   if (kind === 'preview') latest = id;
   queue = queue.then(async () => {

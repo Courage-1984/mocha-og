@@ -1,19 +1,11 @@
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import resvgUrl from '@resvg/resvg-wasm/index_bg.wasm?url';
-import latin400 from '../../templates/fonts/inter-latin-400-normal.woff?url';
-import latin700 from '../../templates/fonts/inter-latin-700-normal.woff?url';
-import ext400 from '../../templates/fonts/inter-latin-ext-400-normal.woff?url';
-import ext700 from '../../templates/fonts/inter-latin-ext-700-normal.woff?url';
 import { setPlatform, type Pixels } from '../../src/platform/index.js';
-import { toPixels } from './decode.js';
+import { toJpeg, toPixels } from './decode.js';
 import { encodePng } from './png.js';
 
-const FONTS: Record<string, string> = {
-  'inter-latin-400-normal.woff': latin400,
-  'inter-latin-700-normal.woff': latin700,
-  'inter-latin-ext-400-normal.woff': ext400,
-  'inter-latin-ext-700-normal.woff': ext700,
-};
+/** Addresses only. A font is loaded when a card first needs it. */
+const FONTS = import.meta.glob('../../templates/fonts/*.{woff,woff2}', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
 /** The open project's files, by path. */
 export const files = new Map<string, Uint8Array>();
@@ -41,19 +33,22 @@ function sniff(data: Uint8Array): string {
   return '';
 }
 
-const asked = new Map<number, { resolve(p: Pixels): void; reject(e: Error): void }>();
+type Answer = { pixels?: Pixels; data?: Uint8Array; error?: string };
+const asked = new Map<number, (answer: Answer) => void>();
 let asks = 0;
-function decodeOnPage(blob: Blob): Promise<Pixels> {
+/** Older Safari versions have no canvas in workers, so the page does this work for them. */
+function askPage(question: { decode: Blob } | { encode: Pixels }): Promise<Answer> {
   return new Promise((resolve, reject) => {
-    asked.set(++asks, { resolve, reject });
-    postMessage({ decode: asks, blob });
+    asked.set(++asks, (answer) => (answer.error === undefined ? resolve(answer) : reject(new Error(answer.error))));
+    postMessage({ ask: asks, ...question });
   });
 }
-export function decoded({ decoded: id, pixels, error }: { decoded: number; pixels?: Pixels; error?: string }) {
-  if (pixels) asked.get(id)?.resolve(pixels);
-  else asked.get(id)?.reject(new Error(error));
-  asked.delete(id);
+export function answered({ answer, ...rest }: { answer: number } & Answer) {
+  asked.get(answer)?.(rest);
+  asked.delete(answer);
 }
+const offscreen = typeof OffscreenCanvas !== 'undefined';
+const canvas = (width: number, height: number) => new OffscreenCanvas(width, height);
 
 setPlatform({
   resolve: (_root, path) => cleanPath(path),
@@ -62,7 +57,7 @@ setPlatform({
     if (!data) throw new Error(`${path} is missing`);
     return data;
   },
-  font: (name) => load(FONTS[name]!),
+  font: (name) => load(FONTS[`../../templates/fonts/${name}`]!),
   emoji: () => (name) => load(`${import.meta.env.BASE_URL}emoji/${name}.svg`).catch(() => undefined),
   render(svg) {
     const resvg = new Resvg(svg, { font: { loadSystemFonts: false } });
@@ -76,11 +71,10 @@ setPlatform({
     const format = sniff(data);
     if (!format) throw new Error('use a PNG, WebP or JPEG picture');
     const blob = new Blob([data as BlobPart], { type: `image/${format}` });
-    // Older Safari versions have no canvas in workers, so the page does it for them.
-    const pixels = await (typeof OffscreenCanvas === 'undefined' ? decodeOnPage(blob) : toPixels(blob, (w, h) => new OffscreenCanvas(w, h)));
+    const pixels = offscreen ? await toPixels(blob, canvas) : (await askPage({ decode: blob })).pixels!;
     return { ...pixels, format };
   },
-  encode: encodePng,
+  encode: async (pixels, as = 'png') => (as !== 'jpeg' ? encodePng(pixels, as === 'fast') : offscreen ? toJpeg(pixels, canvas) : (await askPage({ encode: pixels })).data!),
 });
 
 export const ready = load(resvgUrl).then((wasm) => initWasm(wasm as BufferSource));

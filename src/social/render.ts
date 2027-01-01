@@ -17,17 +17,21 @@ export class Renderer {
   private constructor(
     private fonts: Font[],
     private family: string,
+    readonly headingFont: string,
     private emoji: ReturnType<ReturnType<typeof platform>['emoji']>,
   ) {}
 
   static async create(config: Config, report: Report) {
     const { fonts: custom, fallbackFonts } = config.social;
+    const { font } = config.social;
     const files: { name: string; file: string; weight: 400 | 700; bundled?: boolean }[] = [];
     const add = (name: string, file: string, weight: 400 | 700) => files.push({ name, file: platform().resolve(config.root, file), weight });
     if (custom) {
       add('Custom', custom.regular, 400);
-      add('Custom', custom.bold, 700);
+      add('Custom', custom.bold ?? custom.regular, 700);
     }
+    const ownHeading = !custom && font !== 'inter';
+    if (ownHeading) for (const set of ['latin', 'latin-ext']) files.push({ name: `Heading ${set}`, file: `${font}-${set}-700-normal.woff2`, weight: 700, bundled: true });
     for (const weight of [400, 700] as const) {
       files.push({ name: 'Inter', file: `inter-latin-${weight}-normal.woff`, weight, bundled: true });
       files.push({ name: 'Inter Ext', file: `inter-latin-ext-${weight}-normal.woff`, weight, bundled: true });
@@ -42,8 +46,9 @@ export class Renderer {
         return { name, data: data as Font['data'], weight, style: 'normal' };
       }),
     );
-    const family = [...new Set(files.map(({ name }) => name))].join(', ');
-    return new Renderer(fonts, family, platform().emoji(config));
+    const names = [...new Set(files.map(({ name }) => name))];
+    const family = names.filter((name) => !name.startsWith('Heading ')).join(', ');
+    return new Renderer(fonts, family, names.join(', '), platform().emoji(config));
   }
 
   private async asset(code: string, segment: string, report: Report): Promise<string | []> {
@@ -82,7 +87,7 @@ export class Renderer {
   /** Largest size at which the text fits. Measured, not estimated. */
   async fit(text: string, { width, sizes, maxLines, preferLines = maxLines, maxHeight = Infinity, bold, quiet }: FitOptions, { label, rtl, report }: Task & { label: string }) {
     const lineHeight = bold ? 1.15 : 1.4;
-    const style = (fontSize: number) => ({ fontSize, lineHeight, fontWeight: bold ? 700 : 400, width, wordBreak: 'break-word', textWrap: 'balance' });
+    const style = (fontSize: number) => ({ fontSize, lineHeight, fontWeight: bold ? 700 : 400, ...(bold && { fontFamily: this.headingFont }), width, wordBreak: 'break-word', textWrap: 'balance' });
     const tries = sizes.map((size) => ({ size, lines: preferLines }));
     if (preferLines < maxLines) tries.push({ size: sizes.at(-1)!, lines: maxLines });
     for (const { size, lines } of tries) {
@@ -96,11 +101,11 @@ export class Renderer {
     return { style: { ...style(size), textWrap: 'wrap', display: 'block', lineClamp: lines }, height: lines * size * lineHeight, cut: true };
   }
 
-  async render(card: Element | string, width: number, height: number, { rtl, report }: Task): Promise<Uint8Array> {
-    if (typeof card !== 'string') return rasterize(await this.svg(this.root({ width, height }, card, rtl), report, width, height));
+  async render(card: Element | string, width: number, height: number, { rtl, report }: Task, as?: 'jpeg'): Promise<Uint8Array> {
+    if (typeof card !== 'string') return rasterize(await this.svg(this.root({ width, height }, card, rtl), report, width, height), as);
     const { screenshot } = platform();
     if (!screenshot) throw new MochaError('HTML card templates only work with the command line tool.');
     // Browsers save screenshots quickly rather than small.
-    return platform().encode(await platform().decode(await screenshot(card, width, height)));
+    return platform().encode(await platform().decode(await screenshot(card, width, height)), as);
   }
 }
