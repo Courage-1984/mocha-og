@@ -207,8 +207,21 @@ pre { max-height: 420px; margin: 0; padding: 16px; overflow: auto; border: 1px s
 .checks button { flex: none; }
 .notice { margin-bottom: 24px; }
 
-.fixer { display: grid; gap: 20px; max-width: 860px; margin: 0 auto; padding: 48px 24px 64px; }
-.fixer > .primary { justify-self: start; }
+.fixer { display: grid; gap: 24px; max-width: 1080px; margin: 0 auto; padding: 48px 24px 64px; }
+.fixer .wide { max-width: 720px; }
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 20px; }
+.ways textarea { font: 0.85rem/1.5 ui-monospace, Consolas, monospace; }
+.ways button { justify-self: start; margin-top: 4px; }
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 24px 32px; align-items: start; }
+.sides:has(> :only-child) { max-width: 560px; }
+.look-at, .list { display: grid; gap: 14px; align-content: start; }
+.list { justify-items: start; margin-top: 16px; }
+.list > .checks, .list > .more { width: 100%; }
+.fixer h2 { font-size: 1.5rem; }
+.fixer .look-at h2 { font-size: 1.25rem; }
+.nothing { display: grid; place-items: center; aspect-ratio: 1200 / 630; padding: 24px; border: 2px dashed var(--edge); border-radius: 12px 12px 0 0; color: var(--soft); text-align: center; }
+.blank { flex: none; width: 16px; height: 16px; border: 1px dashed currentColor; border-radius: 4px; }
+.soft { color: var(--soft); }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }

@@ -5,6 +5,7 @@ import { relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { build, inject, validate } from '../build.js';
 import { CONFIG_NAMES, loadConfig } from '../config/load.js';
+import { checkAddress, checkFolder, describeAudit } from './check.js';
 import '../platform/node.js';
 import { extractColors, parsePalette } from '../palette/index.js';
 import { parseSvg } from '../svg.js';
@@ -17,6 +18,7 @@ Usage: mocha-og <command> [options]
   init               Create mocha-og.config.ts here
   build              Generate everything into the output folder
   inject [dir]       Add head tags and assets to built HTML (default: config.scan)
+  check <site>       Check how a folder or a live address looks when shared, and what is wrong
   validate           Check the config, pages and last build
   palette <source>   Print the colours in an SVG, token JSON or Coolors URL
 
@@ -26,6 +28,9 @@ Options:
       --dry-run         inject: list changes without writing
       --replace         inject: replace existing tags instead of keeping them
       --force           inject: overwrite existing asset files
+      --all             check: with an address, also check the pages in its sitemap
+      --max <n>         check: stop after this many pages (default 50)
+      --json            check: print the result as JSON
   -h, --help            Show this help
   -v, --version         Show the version
 `;
@@ -60,6 +65,9 @@ async function main() {
       'dry-run': { type: 'boolean' },
       replace: { type: 'boolean' },
       force: { type: 'boolean' },
+      all: { type: 'boolean' },
+      max: { type: 'string' },
+      json: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
     },
@@ -104,6 +112,13 @@ async function main() {
     warn(result.warnings);
     result.changed.forEach((f) => console.log(`${values['dry-run'] ? 'would change' : 'changed'} ${f}`));
     console.log(values['dry-run'] ? `${result.changed.length} pages would change. Nothing was written.` : `Changed ${result.changed.length} pages and copied ${result.copied} files.`);
+  } else if (command === 'check') {
+    if (!target) throw new MochaError('Check what? Give a folder or an address, such as "mocha-og check https://example.com".');
+    const max = values.max === undefined ? 50 : Number(values.max);
+    if (!Number.isInteger(max) || max < 1) throw new MochaError('--max must be a whole number, 1 or more.');
+    const audit = /^https?:\/\//i.test(target) ? await checkAddress(target, { all: values.all, max }) : await checkFolder(resolve(target), values.config);
+    console.log(values.json ? JSON.stringify(audit, null, 2) : describeAudit(audit));
+    if ([...audit.pages.flatMap((p) => p.findings), ...audit.findings].some((f) => f.level === 'error')) process.exitCode = 1;
   } else if (command === 'validate') {
     const { errors, warnings } = await validate(await load());
     warn(warnings);

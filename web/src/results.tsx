@@ -4,6 +4,7 @@ import { BANNERS, cardPath, pageSlug } from '../../src/social/sizes.js';
 import { toBytes, toText } from '../../src/util.js';
 import type { Check, Section } from './checks.js';
 import { call } from './client.js';
+import { cut, Post, Result, Tab } from './mocks.js';
 import { STALE, type Draft, type Files, type Preview } from './protocol.js';
 import { download, Drop, Picture, Toggle } from './ui.js';
 
@@ -34,10 +35,9 @@ export function Previews({ config, preview, page, setPage }: { config: Draft; pr
   const shareTitle = current?.shareTitle || current?.title;
   const host = URL.canParse(site.url) ? new URL(site.url).host : site.url;
   const vector = files['public/favicon.svg'];
-  const icon = (dark: boolean) => vector ? <Picture data={pinnedOnce(vector, dark)} name="favicon.svg" alt="" /> : <Picture data={files['public/icon-192.png']} name="icon.png" alt="" />;
+  const icon = (dark: boolean) => (vector ? { icon: pinnedOnce(vector, dark), name: 'favicon.svg' } : { icon: files['public/icon-192.png'], name: 'icon.png' });
   const card = current && files[`public/${cardPath(current as never)}`];
   const crumbs = (current?.path ?? '/').split('/').filter(Boolean);
-  const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).trimEnd()}…` : text);
   return (
     <div class="previews">
       <PagePicker pages={pages} value={page} onChange={setPage} />
@@ -45,11 +45,7 @@ export function Previews({ config, preview, page, setPage }: { config: Draft; pr
         <section>
           <h3>When someone shares a link</h3>
           <div class="shares">
-            <figure class="post">
-              <Picture data={card} name={card ? cardPath(current as never) : 'card.png'} alt={`Share image for ${current.title}`} />
-              <div><small>{host}</small><b>{shareTitle}</b><p>{current.shareDescription || current.description}</p></div>
-              <figcaption>Large card, as on LinkedIn, Facebook and Slack</figcaption>
-            </figure>
+            <Post host={host} title={shareTitle} description={current.shareDescription || current.description} image={card} name={cardPath(current as never)} alt={`Share image for ${current.title}`} caption="Large card, as on LinkedIn, Facebook and Slack" />
             <figure class="chat">
               <div class="bubble"><Picture data={card} name={card ? cardPath(current as never) : 'card.png'} alt="" /><b>{cut(shareTitle, 65)}</b><small>{host}</small></div>
               <figcaption>Chat, as on WhatsApp and iMessage</figcaption>
@@ -62,7 +58,7 @@ export function Previews({ config, preview, page, setPage }: { config: Draft; pr
         <div class="browsers">
           {[false, true].map((dark) => (
             <figure key={String(dark)}>
-              <div class={dark ? 'browser dark' : 'browser'}><div class="tab">{icon(dark)}<span>{current?.title ?? site.name}</span><i aria-hidden="true">×</i></div></div>
+              <Tab title={current?.title ?? site.name} dark={dark} {...icon(dark)} />
               <figcaption>{dark ? 'Dark' : 'Light'} browser</figcaption>
             </figure>
           ))}
@@ -80,11 +76,7 @@ export function Previews({ config, preview, page, setPage }: { config: Draft; pr
       {current && (
         <section>
           <h3>In search results</h3>
-          <div class="search">
-            <div class="who">{icon(false)}<span>{site.name}<small>{[host, ...crumbs].join(' › ')}</small></span></div>
-            <b>{cut(current.title, 60)}</b>
-            <p>{cut(current.description || 'With no description, search engines pick text from the page.', 158)}</p>
-          </div>
+          <Result site={site.name} address={[host, ...crumbs].join(' › ')} title={current.title} description={current.description} {...icon(false)} />
         </section>
       )}
       {(config.social?.banners ?? true) && (
@@ -166,7 +158,8 @@ export function AllFiles({ config, tidyConfig, projectFiles, replace, restore, f
     ['Logos', inPublic.filter((n) => n.startsWith('logos/'))],
     ['Share images', inPublic.filter((n) => n.startsWith('og/'))],
     ['Profile images', inPublic.filter((n) => n.startsWith('social/'))],
-    ['Head tags and colour tokens', names.filter((n) => !n.startsWith('public/'))],
+    ['For the top of your site', names.filter((n) => n.startsWith('root/'))],
+    ['Head tags and colour tokens', names.filter((n) => !/^(public|root)\//.test(n))],
   ];
   return (
     <div class="files">

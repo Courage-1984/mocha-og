@@ -6,7 +6,9 @@ import { loadLogo } from '../../src/logo.js';
 import { extractColors } from '../../src/palette/index.js';
 import { BANNERS, cardPath } from '../../src/social/index.js';
 import { platform } from '../../src/platform/index.js';
-import { isSiteFile, ourCards } from '../../src/html/index.js';
+import { auditFiles, type SiteAudit } from '../../src/audit/index.js';
+import { fileToPath, isSiteFile, ourCards } from '../../src/html/index.js';
+import { fitSiteFiles, looksOurs, siteFiles } from '../../src/meta/sitefiles.js';
 import { decodeHtml, hash, MochaError, Report, toBytes, toText } from '../../src/util.js';
 import type { Made } from '../../src/output.js';
 import { answered, cleanPath, files, ready } from './platform.js';
@@ -99,11 +101,12 @@ function siteRoot(names: string[]): string {
   return names.every((n) => n.startsWith(top)) ? top : '';
 }
 
-function pagesOf(config: Config): { html: HtmlFiles; bad: string[] } {
+const OUTPUT = 'mocha-og-output';
+function pagesOf(files: Map<string, Uint8Array>, output = OUTPUT): { html: HtmlFiles; bad: string[] } {
   const html: HtmlFiles = new Map();
   const bad: string[] = [];
-  for (const [name, data] of [...site].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (!/\.html?$/i.test(name) || !isSiteFile(name, cleanPath(config.output))) continue;
+  for (const [name, data] of [...files].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (!/\.html?$/i.test(name) || !isSiteFile(name, cleanPath(output))) continue;
     const text = decodeHtml(data);
     if (text === undefined) bad.push(name);
     else html.set(name, text);
@@ -111,20 +114,40 @@ function pagesOf(config: Config): { html: HtmlFiles; bad: string[] } {
   return { html, bad };
 }
 
-async function planSite(draft: Draft, replace: boolean) {
-  const report = new Report();
+/** Work out the site with our tags and files in it. Files the site already has are kept unless told otherwise. */
+async function fixSite(draft: Draft, replace: boolean, overwrite: boolean) {
   const config = await resolveConfig(draft, '');
-  const { html, bad } = pagesOf(config);
+  const { html, bad } = pagesOf(site, config.output);
+  const report = new Report();
   const plan = await planInject(config, html, { replace }, report);
-  return { ...plan, html, bad, report, ours: ourCards(html.values()) };
+  const { files: made } = await build(plan.config, new Report());
+  const folder = cleanPath(publicFolder(config));
+  const ours = ourCards(html.values());
+  const out = new Map(site);
+  const clashes: string[] = [];
+  const top = siteFiles(plan.config);
+  const forTop = new Map<string, string>();
+  for (const [path, data] of made) if (top.has(path.replace(/^(public|root)\//, ''))) forTop.set(path.replace(/^(public|root)\//, ''), toText(data));
+  const fitted = fitSiteFiles(forTop, site, (name, data) => looksOurs(name, data) || (overwrite && name === 'sitemap.xml'), config);
+  const files = [
+    ...[...made].filter(([path]) => path.startsWith('public/') && !top.has(path.slice(7))).map(([path, data]) => [cleanPath(`${folder}/${path.slice(7)}`), data] as const),
+    ...fitted.files,
+  ];
+  for (const [name, data] of files) {
+    const old = site.get(name);
+    if (old && !same(old, data) && !ours(name) && !looksOurs(name, old)) {
+      clashes.push(name);
+      if (!overwrite) continue;
+    }
+    out.set(name, data);
+  }
+  for (const { file, html: text } of plan.edits) if (text !== undefined) out.set(file, toBytes(text));
+  return { config, out, html, bad, clashes, edits: plan.edits, notes: fitted.notes };
 }
 
-/** Public files of a build, named as they will sit inside the site. */
-async function siteAssets(config: Config, report: Report) {
-  const { files: made } = await build(config, report);
-  const folder = cleanPath(publicFolder(config));
-  return [...made].filter(([n]) => n.startsWith('public/')).map(([n, data]): [string, Uint8Array] => [cleanPath(`${folder}/${n.slice(7)}`), data]);
-}
+/** The site before and after, kept for showing pictures from it. */
+const looked: { before?: SiteAudit; after?: SiteAudit; files?: Map<string, Uint8Array> } = {};
+const audit = (files: Map<string, Uint8Array>, address?: string) => auditFiles(pagesOf(files).html, async (path) => files.get(path), address);
 
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
@@ -161,31 +184,48 @@ const handlers: { [K in Kind]: (payload: Requests[K]['in'], id: number) => Promi
     }
     const root = siteRoot([...site.keys()]);
     if (root) site = new Map([...site].map(([n, d]) => [n.slice(root.length), d]));
-    const pages = [...site.keys()].filter((n) => /\.html?$/i.test(n)).length;
+    const pages = [...site.keys()].filter((n) => /\.html?$/i.test(n) && isSiteFile(n, OUTPUT)).length;
     if (!pages) throw new MochaError('No HTML pages found in there.');
     return { pages, others: site.size - pages };
   },
-  async planSite({ config, replace }) {
-    const plan = await planSite(config, replace);
-    const listed = new Set(plan.edits.map((e) => e.file));
-    const assets = await siteAssets(plan.config, new Report());
+  async auditSite({ config, replace }) {
+    looked.before = await audit(site);
+    looked.after = looked.files = undefined;
+    if (!config) return { before: looked.before };
+    const fixed = await fixSite(config, replace, false);
+    looked.files = fixed.out;
+    looked.after = await audit(fixed.out, fixed.config.site.url);
+    const listed = new Set(fixed.edits.map((e) => e.file));
     return {
-      pages: [
-        ...plan.edits.map((e) => ({ file: e.file, kept: e.kept, iconsOnly: e.iconsOnly, status: e.skipped ? ('skipped' as const) : e.html === undefined ? ('same' as const) : ('change' as const), reason: e.skipped })),
-        ...plan.bad.map((file) => ({ file, kept: [], status: 'skipped' as const, reason: 'it is not saved as UTF-8' })),
-        ...[...plan.html.keys()].filter((f) => !listed.has(f)).map((file) => ({ file, kept: [], status: 'skipped' as const, reason: 'it is a redirect or has no title' })),
-      ],
-      others: site.size - plan.html.size - plan.bad.length,
-      clashes: assets.filter(([n, d]) => site.has(n) && !same(site.get(n)!, d) && !plan.ours(n)).map(([n]) => n),
-      warnings: plan.report.warnings,
+      before: looked.before,
+      after: looked.after,
+      plan: {
+        pages: [
+          ...fixed.edits.map((e) => ({ file: e.file, kept: e.kept, iconsOnly: e.iconsOnly, status: e.skipped ? ('skipped' as const) : e.html === undefined ? ('same' as const) : ('change' as const), reason: e.skipped })),
+          ...fixed.bad.map((file) => ({ file, kept: [], status: 'skipped' as const, reason: 'it is not saved as UTF-8' })),
+          ...[...fixed.html.keys()].filter((f) => !listed.has(f)).map((file) => ({ file, kept: [], status: 'skipped' as const, reason: 'it is a redirect or has no title' })),
+        ],
+        clashes: fixed.clashes,
+        notes: fixed.notes,
+      },
     };
   },
+  async sitePictures({ name, after }) {
+    const files = after ? looked.files : site;
+    const page = (after ? looked.after : looked.before)?.pages.find((p) => p.name === name);
+    const found = (address?: string) => {
+      if (!address || !page || !files) return undefined;
+      // The part of the address after the site's folder is the name of the file.
+      const path = decodeURIComponent(new URL(address).pathname);
+      const folder = new URL(page.url).pathname.slice(0, new URL(page.url).pathname.length - encodeURI(fileToPath(name).slice(1)).length);
+      const file = new URL(address).origin === new URL(page.url).origin && path.startsWith(folder) ? path.slice(folder.length) : '';
+      const data = files.get(file);
+      return data && { name: file, data };
+    };
+    return { image: found(page?.facts.image), icon: found(page?.facts.icon) };
+  },
   async packSite({ config, replace, overwrite }) {
-    const plan = await planSite(config, replace);
-    const out = new Map(site);
-    for (const [name, data] of await siteAssets(plan.config, new Report())) if (overwrite || !out.has(name) || plan.ours(name)) out.set(name, data);
-    for (const { file, html } of plan.edits) if (html !== undefined) out.set(file, toBytes(html));
-    return zip(out);
+    return zip((await fixSite(config, replace, overwrite)).out);
   },
   async exportProject({ config }) {
     return zip([[CONFIG, toBytes(`${JSON.stringify(config, null, 2)}\n`)], ...files]);

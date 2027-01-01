@@ -134,6 +134,15 @@ export const configSchema = z.strictObject({
         .default({}),
     })
     .prefault({}),
+  /** Files for search engines and language models, made from the page list. */
+  siteFiles: z
+    .strictObject({
+      sitemap: z.boolean().default(true),
+      /** Only for sites at the top of a domain. One that is already there is never replaced. */
+      robots: z.boolean().default(true),
+      llms: z.boolean().default(false),
+    })
+    .prefault({}),
   /** A list, or the path of a JSON file holding one. */
   pages: z.union([z.string(), z.array(pageSchema)]).default([]),
   /** Folder of built HTML to discover more pages in. */

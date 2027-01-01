@@ -4,6 +4,7 @@ import { injectHead, ownCanonical, scanHtml, type ScannedPage } from './html/ind
 import { buildIcons } from './icons/index.js';
 import { loadLogo } from './logo.js';
 import { buildHead, isIconTag, validatePage } from './meta/head.js';
+import { siteFiles } from './meta/sitefiles.js';
 import { basePath, pageUrl } from './meta/urls.js';
 import { Output, type OutputOptions } from './output.js';
 import { exportTokens, resolvePalette, type Palette } from './palette/index.js';
@@ -31,6 +32,9 @@ export async function generate(input: Config, report: Report, options: OutputOpt
   const out = new Output(config, report, options);
   await buildIcons(config, logo, palette, out, report);
   await buildSocial(config, logo, palette, out, report);
+  // These only work at the top of the site, which is not where the other files go when they have a folder of their own.
+  const atTop = config.publicPath === basePath(config);
+  for (const [name, text] of siteFiles(config)) atTop ? out.emitFile(name, () => text) : out.write(`root/${name}`, text);
   try {
     await out.run();
   } finally {

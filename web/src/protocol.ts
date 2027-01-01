@@ -1,3 +1,4 @@
+import type { SiteAudit } from '../../src/audit/index.js';
 import type { Palette } from '../../src/palette/index.js';
 
 export type Files = Record<string, Uint8Array>;
@@ -19,11 +20,21 @@ export interface Preview {
 
 export interface HtmlPlan {
   pages: { file: string; status: 'change' | 'same' | 'skipped'; kept: string[]; iconsOnly?: boolean; reason?: string }[];
-  /** Files in the upload that are not pages. */
-  others: number;
   /** Existing asset files that ours would replace. */
   clashes: string[];
-  warnings: string[];
+  /** What was done differently because of files the site already has. */
+  notes: string[];
+}
+
+export interface SiteReport {
+  before: SiteAudit;
+  /** The same site with mocha-og's tags and files. Only there when the project is ready. */
+  after?: SiteAudit;
+  plan?: HtmlPlan;
+}
+export interface SitePictures {
+  image?: { name: string; data: Uint8Array };
+  icon?: { name: string; data: Uint8Array };
 }
 
 export interface Requests {
@@ -33,7 +44,8 @@ export interface Requests {
   pack: { in: { config: Draft }; out: Uint8Array };
   size: { in: { data: Uint8Array }; out: { width: number; height: number } };
   loadSite: { in: { files: { name: string; data: Uint8Array }[] }; out: { pages: number; others: number } };
-  planSite: { in: { config: Draft; replace: boolean }; out: HtmlPlan };
+  auditSite: { in: { config?: Draft; replace: boolean }; out: SiteReport };
+  sitePictures: { in: { name: string; after: boolean }; out: SitePictures };
   packSite: { in: { config: Draft; replace: boolean; overwrite: boolean }; out: Uint8Array };
   exportProject: { in: { config: Draft }; out: Uint8Array };
   importProject: { in: { name: string; data: Uint8Array }; out: { config: Draft; files: Files } };

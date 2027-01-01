@@ -26,7 +26,7 @@ const RULES: [RegExp, Section, string?][] = [
   [/^\//, 'pages'],
   [/(Organization|LocalBusiness|ProfessionalService|Store|Restaurant) has no/, 'organisation'],
 ];
-const PATHS: Record<string, Section> = { site: 'site', logo: 'logo', colors: 'colours', palette: 'colours', icons: 'icons', social: 'cards', pages: 'pages', organization: 'organisation', overrides: 'icons', publicPath: 'advanced' };
+const PATHS: Record<string, Section> = { site: 'site', logo: 'logo', colors: 'colours', palette: 'colours', icons: 'icons', social: 'cards', pages: 'pages', organization: 'organisation', overrides: 'icons', publicPath: 'advanced', siteFiles: 'advanced' };
 
 export function toCheck(warning: string): Check {
   if (/(LocalBusiness|ProfessionalService|Store|Restaurant) has no/.test(warning)) return { text: warning, section: 'organisation' };

@@ -26,8 +26,13 @@ export const access = (colorScheme: 'light' | 'dark') => studio(() => {
     await menu();
     await scan('menu');
     await menu();
-    await page.getByRole('button', { name: 'Fix my HTML' }).click();
-    await scan('fixer');
+    await page.getByRole('button', { name: 'Check and fix' }).click();
+    await scan('check');
+    await page.getByLabel('Or paste the HTML of one page').fill('<!doctype html><html><head><title>Hi</title></head><body></body></html>');
+    await page.getByRole('button', { name: 'Check this page' }).click();
+    await page.getByRole('heading', { name: 'With mocha-og' }).waitFor();
+    await page.getByText('What happens to each page').click();
+    await scan('checked');
     await page.getByRole('button', { name: 'Studio' }).click();
     for (const width of [320, 390, 768, 1300]) {
       await page.setViewportSize({ width, height: 800 });

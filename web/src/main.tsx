@@ -5,7 +5,7 @@ import demoLogo from '../../examples/demo/logo.svg?url';
 import markUrl from '../logo.svg?url';
 import { toCheck, toErrors, type Check, type Section } from './checks.js';
 import { call, syncFiles } from './client.js';
-import { Fixer } from './fixer.js';
+import { Site } from './site.js';
 import { blankProject, deleteProject, isBlank, lastId, listProjects, ready, rememberId, saveProject, type Project } from './projects.js';
 import type { Draft, Preview } from './protocol.js';
 import { AllFiles, Checks, Code, Previews } from './results.js';
@@ -169,7 +169,7 @@ function App() {
         <a class="brand" href={import.meta.env.BASE_URL}><img src={markUrl} alt="" />mocha-og</a>
         <nav aria-label="Main">
           <button type="button" aria-current={mode === 'studio' ? 'page' : undefined} onClick={() => setMode('studio')}>Studio</button>
-          <button type="button" aria-current={mode === 'html' ? 'page' : undefined} onClick={() => setMode('html')}>Fix my HTML</button>
+          <button type="button" aria-current={mode === 'html' ? 'page' : undefined} onClick={() => setMode('html')}>Check and fix</button>
         </nav>
         <details class="menu">
           <summary>{project.name}</summary>
@@ -186,7 +186,7 @@ function App() {
         </details>
         <button type="button" class="primary" disabled={!usable || busy} onClick={() => void pack()}>{busy ? 'Preparing…' : 'Download everything'}</button>
       </header>
-      {mode === 'html' ? <Fixer config={config} files={project.files} ready={usable} fail={fail} say={say} /> : (
+      {mode === 'html' ? <Site config={config} files={project.files} ready={usable} fail={fail} say={say} toStudio={() => setMode('studio')} /> : (
         <main class={hasLogo ? 'studio' : ''}>
           <h1 class="sr">mocha-og studio</h1>
           {hasLogo && <Settings config={project.config} files={project.files} preview={preview} focus={focus} set={set} attach={attach} remove={remove} fail={fail} />}

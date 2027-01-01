@@ -252,6 +252,10 @@ export function Settings(p: SettingsProps) {
         <Field area label="Profile links, one per line" value={(org.sameAs ?? []).join('\n')} onChange={(v) => set('organization.sameAs', v ? v.split('\n') : '')} />
       </Group>
       <Group id="advanced" title="Advanced" focus={p.focus}>
+        <Toggle label="Sitemap, which lists your pages for search engines" checked={config.siteFiles?.sitemap ?? true} onChange={(v) => set('siteFiles.sitemap', v)} />
+        <Toggle label="robots.txt, which lets crawlers in and points to the sitemap" checked={config.siteFiles?.robots ?? true} onChange={(v) => set('siteFiles.robots', v)} />
+        <Toggle label="llms.txt, an overview for AI tools" checked={config.siteFiles?.llms ?? false} onChange={(v) => set('siteFiles.llms', v)} />
+        <p class="hint">These go at the top of your site. If you already have a robots.txt or sitemap, keep yours. A site in a folder gets no robots.txt, as crawlers would not read it there.</p>
         {text('publicPath', 'Folder the files are served from', { placeholder: 'Taken from the web address' })}
         <Drop class="small" label="Add a font for other scripts (Hebrew, Arabic, Japanese and so on)" accept=".ttf,.otf,.woff,.woff2" onError={fail} onFiles={([f]) => p.attach(`social.fallbackFonts.${social.fallbackFonts?.length ?? 0}`, 'fonts', f!)} />
         {(social.fallbackFonts ?? []).map((f: string, i: number) => (

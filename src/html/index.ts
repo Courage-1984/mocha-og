@@ -12,8 +12,8 @@ function* elements(node: T.Node): Generator<T.Element> {
   if ('tagName' in node) yield node;
   if ('childNodes' in node) for (const child of node.childNodes) yield* elements(child);
 }
-const attr = (el: T.Element, name: string) => el.attrs.find((a) => a.name === name)?.value;
-const textOf = (el: T.Element) => el.childNodes.map((n) => ('value' in n ? n.value : '')).join('').trim();
+export const attr = (el: T.Element | undefined, name: string) => el?.attrs.find((a) => a.name === name)?.value;
+export const textOf = (el: T.Element) => el.childNodes.map((n) => ('value' in n ? n.value : '')).join('').trim();
 
 /** A byte order mark counts as text to the parser, which would end the head before it starts. */
 const withoutBom = (html: string) => html.replace(/^\uFEFF/, '');
@@ -24,7 +24,7 @@ function headOf(html: string) {
 }
 
 function tagKey(el: T.Element): string | undefined {
-  if (el.tagName === 'title') return 'title';
+  if (el.tagName === 'html' || el.tagName === 'title') return el.tagName;
   if (el.tagName === 'meta') {
     const name = (attr(el, 'property') ?? attr(el, 'name'))?.trim().toLowerCase();
     return name && `meta:${name}`;
@@ -48,10 +48,10 @@ function groupOf(key: string): string {
 const isIcon = (key: string) => /^(link:(icon|mask-icon|apple-touch-icon)|meta:msapplication-(config|tilecolor|tileimage))$/i.test(key);
 
 /** Tags that count wherever they are. Browsers and apps read these even when a stray element has pushed them out of the head. */
-const ANYWHERE = /^(jsonld|link:(icon|apple-touch-icon|manifest)|meta:.*)$/;
+const ANYWHERE = /^(html|jsonld|link:(icon|apple-touch-icon|manifest)|meta:.*)$/;
 
 /** Every tag we know on a page, those in the head first. */
-function tagsOf(html: string): { key: string; el: T.Element; inHead: boolean }[] {
+export function tagsOf(html: string): { key: string; el: T.Element; inHead: boolean }[] {
   const all = [...elements(parse(html, { sourceCodeLocationInfo: true }))];
   const head = all.find((el) => el.tagName === 'head');
   const inside = new Set(head ? elements(head) : []);
@@ -59,6 +59,10 @@ function tagsOf(html: string): { key: string; el: T.Element; inHead: boolean }[]
     .map((el) => ({ key: tagKey(el) ?? '', el, inHead: inside.has(el) }))
     .filter(({ key, inHead }) => key && (inHead || ANYWHERE.test(key)));
 }
+
+/** Pages that send visitors straight on to another one. */
+export const redirects = (html: string) =>
+  /http-equiv/i.test(html) && [...elements(parse(html))].some((el) => el.tagName === 'meta' && attr(el, 'http-equiv')?.toLowerCase() === 'refresh');
 
 /** Files that belong to the site. Leaves out our own output folder and hidden folders, for projects served from their own folder. */
 export const isSiteFile = (file: string, output?: string) =>
@@ -117,8 +121,7 @@ export function scanHtml(html: Map<string, string>, config: Config, report: Repo
       continue;
     }
     const text = withoutBom(source);
-    const all = [...elements(parse(text))];
-    if (all.some((el) => el.tagName === 'meta' && attr(el, 'http-equiv')?.toLowerCase() === 'refresh')) continue;
+    if (redirects(text)) continue;
     const first = (list: ReturnType<typeof tagsOf>) => {
       const tags = new Map<string, T.Element>();
       for (const { key, el } of list) if (!tags.has(key)) tags.set(key, el);
@@ -143,7 +146,7 @@ export function scanHtml(html: Map<string, string>, config: Config, report: Repo
     const shareTitle = read(before, 'meta:og:title') ?? (suffix && title.slice(0, -suffix.length).trim());
     const shareDescription = read(before, 'meta:og:description');
     const description = content('meta:description') ?? content('meta:og:description') ?? '';
-    const lang = attr(all.find((el) => el.tagName === 'html') ?? all[0]!, 'lang');
+    const lang = attr(tags.get('html'), 'lang');
     const locale = lang && localeOf(lang, config.site.locale);
     const href = tags.has('link:canonical') ? attr(tags.get('link:canonical')!, 'href') : undefined;
     const canonical = href && URL.canParse(href, config.site.url) ? new URL(href, config.site.url).href : undefined;
