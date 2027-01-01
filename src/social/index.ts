@@ -84,6 +84,32 @@ async function template(config: Config, page: Page): Promise<CardTemplate> {
   throw new MochaError(`Page ${page.path} uses unknown template "${name}". Known: ${[...Object.keys(builtins), ...Object.keys(config.social.templates)].join(', ')}.`);
 }
 
+/** A page's picture in the sizes that cards ask for. */
+interface Photo {
+  /** Cut and resized to fill a box. */
+  fill(width: number, height: number): Promise<string>;
+  /** All of it, no larger than a card needs. */
+  whole(): Promise<string>;
+}
+const resized = new WeakMap<Uint8Array, Map<string, Promise<string>>>();
+/** Unpacking and resizing a photo takes long, so each size is kept for as long as the file stays in memory. */
+function photoOf(data: Uint8Array, failed: (e: unknown) => never): Photo {
+  let picture: Promise<Pixels> | undefined;
+  const sizes = resized.get(data) ?? new Map<string, Promise<string>>();
+  resized.set(data, sizes);
+  const once = (key: string, change: (picture: Pixels) => Pixels) => {
+    const known = sizes.get(key);
+    if (known) return known;
+    const made = (picture ??= platform().decode(data)).then((full) => platform().encode(change(full), 'fast')).then((png) => dataUri(png)).catch((e) => {
+      sizes.delete(key);
+      return failed(e);
+    });
+    sizes.set(key, made);
+    return made;
+  };
+  return { fill: (width, height) => once(`${width}x${height}`, (full) => cover(full, width, height)), whole: () => once('whole', (full) => shrinkTo(full, 1200)) };
+}
+
 export async function buildSocial(config: Config, logo: Logo, palette: Palette, out: Output, report: Report) {
   const renderer = await Renderer.create(config, report);
   /** Pictures placed on cards, drawn once however many cards use them. */
@@ -128,9 +154,9 @@ export async function buildSocial(config: Config, logo: Logo, palette: Palette, 
   const onPhoto = style === 'photo' ? await scheme({ ...palette, background: '#0a0a0a', text: '#ffffff' }, onTheme, '#666666', 0.06) : own;
   const slugs = new Map<string, string>();
 
-  const context = (page: Page, size: { width: number; height: number }, label: string, notes: Report, look = own, picture?: Pixels, image?: string): CardContext => ({
+  const context = (page: Page, size: { width: number; height: number }, label: string, notes: Report, look = own, photo?: Photo, image?: string): CardContext => ({
     ...size, ...look, page, site: config.site, image, style, headingFont: renderer.headingFont,
-    ...(picture && { imageAt: async (width: number, height: number) => dataUri(await platform().encode(cover(picture, width, height), 'fast')) }), locale: page.locale ?? config.site.locale, rtl: isRtl(page.locale ?? config.site.locale),
+    ...(photo && { imageAt: photo.fill }), locale: page.locale ?? config.site.locale, rtl: isRtl(page.locale ?? config.site.locale),
     fit: (value, options) => renderer.fit(value, options, { label, rtl: isRtl(page.locale ?? config.site.locale), report: notes }),
   });
 
@@ -142,24 +168,16 @@ export async function buildSocial(config: Config, logo: Logo, palette: Palette, 
 
     const card = await template(config, page);
     const builtIn = Object.values(builtins).includes(card);
-    let image: Promise<{ picture: Pixels; uri?: string }> | undefined;
-    const loadImage = async (path: string) => {
-      const file = platform().resolve(config.root, path);
-      try {
-        const picture = await platform().decode(await platform().readFile(file));
-        // Built-in cards ask for the exact size they need.
-        return builtIn ? { picture } : { picture, uri: dataUri(await platform().encode(shrinkTo(picture, 1200), 'fast')) };
-      } catch (e) {
-        throw new MochaError(`Cannot read image for ${page.path}: ${file} (${(e as Error).message})`);
-      }
-    };
+    const failed = (e: unknown): never => { throw new MochaError(`Cannot read image for ${page.path}: ${platform().resolve(config.root, page.image!)} (${(e as Error).message})`); };
+    let photo: Promise<Photo> | undefined;
     for (const [suffix, size] of [['', CARD], ...(config.social.square ? [['-square', SQUARE] as const] : [])] as const) {
       const name = cardPath(page, suffix);
       out.emitPng(name, size.width, size.height, async (notes) => {
-        if (page.image) image ??= loadImage(page.image);
-        const loaded = await image;
+        if (page.image) photo ??= platform().readFile(platform().resolve(config.root, page.image)).catch(failed).then((data) => photoOf(data, failed));
+        const loaded = await photo;
         const look = builtIn ? (loaded ? onPhoto : own) : normal;
-        const made = await card(context(page, size, name, notes, look, loaded?.picture, loaded?.uri));
+        // Built-in cards ask for the exact size they need.
+        const made = await card(context(page, size, name, notes, look, loaded, builtIn ? undefined : await loaded?.whole()));
         const png = await renderer.render(made, size.width, size.height, { rtl: isRtl(page.locale ?? config.site.locale), report: notes }, page.image ? 'jpeg' : undefined);
         if (png.length > 600_000) notes.warn(`${name} is ${Math.round(png.length / 1024)} KB. Some chat apps skip previews this large.`);
         return png;

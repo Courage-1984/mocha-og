@@ -280,7 +280,7 @@ studio(() => {
     await page.getByText('Replace it with mine').click();
     await page.getByText('Keep what is there').click();
     await page.getByText('What happens to each page').click();
-    expect(await page.locator('table').innerText()).toMatch(/404\.html\s+Will change\s+Icons only[\s\S]*index\.html\s+Will change\s+Keeps its own og:title[\s\S]*old\.html\s+Left alone\s+Because it is a redirect/);
+    await expect.poll(() => page.locator('table').innerText()).toMatch(/404\.html\s+Will change\s+Icons only[\s\S]*index\.html\s+Will change\s+Keeps its own og:title[\s\S]*old\.html\s+Left alone\s+Because it is a redirect/);
     await page.getByLabel(/^Overwrite 4 files the site already has \(.*…\)$/).check();
     const fixed = unzipSync(await save('Download the fixed site'));
     expect(strFromU8(fixed['favicon.svg']!)).toContain('<svg');

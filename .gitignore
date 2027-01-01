@@ -11,3 +11,5 @@ examples/*/out/
 /web/.cover/
 # Notes for Claude Code, kept on this computer only
 /CLAUDE.md
+/shots/
+/driver/
