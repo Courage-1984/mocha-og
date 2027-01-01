@@ -5,7 +5,7 @@ export default defineConfig({
     exclude: ['tests/web/**', '**/node_modules/**'],
     testTimeout: 30_000,
     coverage: {
-      provider: 'v8',
+      provider: 'istanbul',
       include: ['src/**/*.ts'],
       // The starter of the built program, which program.test.ts runs as people would.
       exclude: ['src/cli/index.ts'],

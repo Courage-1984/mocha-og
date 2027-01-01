@@ -33,7 +33,7 @@ export class Output {
   constructor(
     private config: Config,
     private report: Report,
-    private options: OutputOptions = {},
+    private options: OutputOptions,
   ) {}
 
   write(path: string, data: Uint8Array | string) {

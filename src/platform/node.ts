@@ -60,9 +60,9 @@ export const nodePlatform: Platform = {
     return { data: image.pixels, width: image.width, height: image.height };
   },
   async decode(data) {
-    const { format = '' } = await sharp(data).metadata();
+    const { format } = await sharp(data).metadata();
     const { data: pixels, info } = await sharp(data).rotate().toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    return { data: pixels, width: info.width, height: info.height, format };
+    return { data: pixels, width: info.width, height: info.height, format: String(format) };
   },
   async encode(pixels, as = 'png') {
     const picture = sharp(pixels.data, { raw: { width: pixels.width, height: pixels.height, channels: 4 } });
@@ -79,7 +79,7 @@ export const nodePlatform: Platform = {
     const page = await (await (browser ??= launch())).newPage({ viewport: { width, height } });
     try {
       await page.setContent(html, { waitUntil: 'load' });
-      /* v8 ignore next -- runs inside the browser that Playwright opens */
+      /* istanbul ignore next -- runs inside the browser that Playwright opens */
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       return await page.screenshot({ type: 'png' });
     } finally {

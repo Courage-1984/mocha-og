@@ -28,7 +28,7 @@ export async function loadConfig(file?: string, cwd = process.cwd()): Promise<Co
     }
   } else {
     // The alias lets a config import "mocha-og" even when run through npx.
-    /* v8 ignore next -- the second half only runs in the built package, which program.test.ts starts */
+    /* istanbul ignore next -- the second half only runs in the built package, which program.test.ts starts */
     const self = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? '../index.ts' : '../index.js', import.meta.url));
     input = await createJiti(import.meta.url, { alias: { 'mocha-og': self } }).import(path, { default: true });
   }
