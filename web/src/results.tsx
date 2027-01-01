@@ -43,7 +43,7 @@ export function Previews({ config, preview, page, setPage }: { config: Draft; pr
       <PagePicker pages={pages} value={page} onChange={setPage} />
       {current && (
         <section>
-          <h3>When someone shares a link</h3>
+          <h2>When someone shares a link</h2>
           <div class="shares">
             <Post host={host} title={shareTitle} description={current.shareDescription || current.description} image={card} name={cardPath(current as never)} alt={`Share image for ${current.title}`} caption="Large card, as on LinkedIn, Facebook and Slack" />
             <figure class="chat">
@@ -54,7 +54,7 @@ export function Previews({ config, preview, page, setPage }: { config: Draft; pr
         </section>
       )}
       <section>
-        <h3>In a browser tab</h3>
+        <h2>In a browser tab</h2>
         <div class="browsers">
           {[false, true].map((dark) => (
             <figure key={String(dark)}>
@@ -65,7 +65,7 @@ export function Previews({ config, preview, page, setPage }: { config: Draft; pr
         </div>
       </section>
       <section>
-        <h3>On a phone</h3>
+        <h2>On a phone</h2>
         <div class="phone">
           <figure><Picture class="ios" data={files['public/apple-touch-icon.png']} name="a.png" alt="iPhone home screen icon" /><figcaption>iPhone</figcaption></figure>
           <figure><Picture class="round" data={files['public/icon-512-maskable.png']} name="a.png" alt="Android round icon" /><figcaption>Android, round</figcaption></figure>
@@ -75,13 +75,13 @@ export function Previews({ config, preview, page, setPage }: { config: Draft; pr
       </section>
       {current && (
         <section>
-          <h3>In search results</h3>
+          <h2>In search results</h2>
           <Result site={site.name} address={[host, ...crumbs].join(' › ')} title={current.title} description={current.description} {...icon(false)} />
         </section>
       )}
       {(config.social?.banners ?? true) && (
         <section>
-          <h3>Profile covers</h3>
+          <h2>Profile covers</h2>
           <Toggle label="Show the part every device keeps visible" checked={safe} onChange={setSafe} />
           <div class="covers">
             {Object.entries(BANNERS).map(([name, { width, height, safe: area }]) => (
@@ -166,7 +166,7 @@ export function AllFiles({ config, tidyConfig, projectFiles, replace, restore, f
       <p class="hint">Everything in <code>public</code> goes on your site. Replaced files are kept when settings change.</p>
       {groups.filter(([, list]) => list.length).map(([title, list]) => (
         <section key={title}>
-          <h3>{title}</h3>
+          <h2>{title}</h2>
           <ul>
             {list.map((name) => {
               const full = files[`public/${name}`] ? `public/${name}` : name;
@@ -209,7 +209,7 @@ export function Code({ config, preview, page, setPage, say }: { config: Draft; p
         const text = preview.files[name] ? toText(preview.files[name]) : '';
         return (
           <section key={name}>
-            <div class="row between"><h3>{title}</h3><button type="button" onClick={() => navigator.clipboard.writeText(text).then(() => say('Copied.'), () => say('Your browser blocked copying. Select the text instead.'))}>Copy<span class="sr"> {title}</span></button></div>
+            <div class="row between"><h2>{title}</h2><button type="button" onClick={() => navigator.clipboard.writeText(text).then(() => say('Copied.'), () => say('Your browser blocked copying. Select the text instead.'))}>Copy<span class="sr"> {title}</span></button></div>
             <pre tabIndex={0} aria-label={title}>{text}</pre>
           </section>
         );

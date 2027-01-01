@@ -14,7 +14,8 @@
   --on-roast: light-dark(#fff6ea, #24140b);
   --bad: light-dark(#a3231b, #ff9d8f);
   --display: 'Bricolage Grotesque Variable', Inter, sans-serif;
-  font: 16px/1.5 Inter, system-ui, sans-serif;
+  /* A percentage, so that the letter size someone chose in their browser counts. */
+  font: 100%/1.5 Inter, system-ui, sans-serif;
   color: var(--ink);
   background: var(--paper);
   accent-color: var(--roast);
@@ -25,12 +26,13 @@ h1, h2, h3, p, figure, ul, fieldset { margin: 0; padding: 0; border: 0; min-widt
 h1, h2, h3 { font-family: var(--display); line-height: 1.15; text-wrap: balance; }
 h1 { font-size: 2.25rem; }
 h2 { font-size: 1.15rem; }
-h3 { font-size: 1.25rem; }
+h3, .results h2 { font-size: 1.25rem; }
 ul { list-style: none; }
 img { display: block; max-width: 100%; }
 a { color: var(--roast); }
 code { font: 0.875rem/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
-:focus-visible { outline: 3px solid var(--roast); outline-offset: 2px; }
+/* In a date field it is a part inside it that has the focus. */
+:focus-visible, [type='date']:focus-within { outline: 3px solid var(--roast); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -44,6 +46,11 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .quiet { min-height: 32px; padding: 0 6px; border: 0; background: none; color: var(--roast); text-decoration: underline; text-underline-offset: 3px; }
 input:not([type='radio'], [type='checkbox'], [type='color'], [type='file']), select, textarea {
   width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--well);
+}
+/* Safari keeps its own small dropdowns unless it is told to leave them alone, so the arrow is drawn here. */
+select {
+  appearance: none; padding-right: 36px; cursor: pointer; text-overflow: ellipsis;
+  background: linear-gradient(45deg, transparent 50%, var(--roast) 50%) right 18px center / 7px 7px no-repeat, linear-gradient(135deg, var(--roast) 50%, transparent 50%) right 12px center / 7px 7px no-repeat, var(--well);
 }
 textarea { resize: vertical; }
 ::placeholder { color: var(--soft); opacity: 1; }
@@ -96,7 +103,7 @@ input[type='range'] { width: 100%; }
 .toggle input { width: 20px; height: 20px; flex: none; margin: 0; }
 
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--card); }
-.brand { display: flex; align-items: center; gap: 10px; font: 700 1.4rem/1 var(--display); color: inherit; text-decoration: none; }
+.brand { display: flex; align-items: center; gap: 10px; min-height: 40px; font: 700 1.4rem/1 var(--display); color: inherit; text-decoration: none; }
 .brand img { width: 36px; height: 36px; }
 nav { display: flex; gap: 4px; margin-right: auto; }
 nav button { border-color: transparent; background: none; }
@@ -119,7 +126,7 @@ nav [aria-current] { background: var(--paper); }
 summary::-webkit-details-marker { display: none; }
 .body { display: grid; gap: 16px; padding-bottom: 24px; }
 .more > summary { padding: 9px 0; font-weight: 700; font-size: 0.9rem; }
-.more[open] { display: grid; gap: 12px; }
+.more[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .more > * + * { margin-top: 12px; }
 .page { border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .page > summary { padding: 12px 14px; font-weight: 700; overflow-wrap: anywhere; }
@@ -162,6 +169,8 @@ summary::-webkit-details-marker { display: none; }
 .welcome h1 { font-size: clamp(2rem, 5vw, 3.25rem); }
 #first { padding: 15vh 24px 6vh; }
 .welcome .drop { width: 100%; }
+/* Hidden text for screen readers is placed on its own, so whatever scrolls has to hold on to it. Otherwise it makes the page wider. */
+.tabs, .scroll, pre { position: relative; }
 .tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 24px; border-bottom: 1px solid var(--line); padding: 4px 4px 0; }
 .tabs button { flex: none; border: 0; border-radius: 0; background: none; color: var(--soft); border-bottom: 3px solid transparent; }
 .tabs [aria-selected='true'] { color: var(--ink); border-color: var(--roast); }
@@ -223,7 +232,7 @@ pre { max-height: 420px; margin: 0; padding: 16px; overflow: auto; border: 1px s
 .checks button { flex: none; }
 .notice { margin-bottom: 24px; }
 
-.fixer { display: grid; gap: 24px; max-width: 1080px; margin: 0 auto; padding: 48px 24px 64px; }
+.fixer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 1080px; margin: 0 auto; padding: 48px 24px 64px; }
 .fixer .wide { max-width: 720px; }
 .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 20px; }
 .ways textarea { font: 0.85rem/1.5 ui-monospace, Consolas, monospace; }
@@ -271,6 +280,15 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8p
 
 @media (pointer: coarse) {
   .desk { display: none; }
+  /* An iPhone zooms in on fields with smaller letters. */
+  .ways textarea { font-size: 1rem; }
+}
+/* High contrast: the browser picks the colours, except where a colour is what is shown. */
+@media (forced-colors: active) {
+  select { appearance: auto; }
+  .look, .swatch, .thumb, .cover, .browser, .post, .bubble, .search, .phone { forced-color-adjust: none; }
+  nav [aria-current], .tabs [aria-selected='true'], .panes [aria-pressed='true'], .choice :checked + span { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText; }
+  .looks :checked ~ .look { outline-color: Highlight; }
 }
 @media (max-width: 900px) {
   .studio { grid-template-columns: minmax(0, 1fr); }

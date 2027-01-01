@@ -49,8 +49,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run web:build
-      # devices.yml compares every pair of settings after the page is out, as that takes long.
-      - run: npm run test:web -- --exclude "tests/web/pairs-*"
+      # devices.yml runs the two long parts after the page is out: every pair of settings, and 26 screens.
+      - run: npm run test:web -- --exclude "tests/web/pairs-*" --exclude "tests/web/devices/**"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: web/dist

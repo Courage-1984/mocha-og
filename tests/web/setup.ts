@@ -1,15 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { chromium, firefox, webkit, type Browser, type BrowserContext, type Page } from 'playwright';
+import { chromium, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from 'playwright';
 import sharp from 'sharp';
 import { preview, type PreviewServer } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect } from 'vitest';
 
-const engines = { chromium, firefox, webkit };
+/** Chrome and Edge are the real ones on this computer, when there are any. */
+const engines = { chromium: () => chromium.launch(), firefox: () => firefox.launch(), webkit: () => webkit.launch(), chrome: () => chromium.launch({ channel: 'chrome' }), msedge: () => chromium.launch({ channel: 'msedge' }) };
 type Engine = keyof typeof engines;
 const names = (process.env.BROWSERS ?? 'chromium').split(',') as Engine[];
 
 export let page: Page;
+/** Start again in another kind of window, such as a phone. */
+export let openIn: (options: BrowserContextOptions, before?: (context: BrowserContext) => Promise<unknown>) => Promise<void>;
 
 export const LOGO = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#0b6e4f"/></svg>');
 export const square = (size: number) => sharp({ create: { width: size, height: size, channels: 4, background: '#ff0000' } }).png().toBuffer();
@@ -43,34 +46,42 @@ export function studio(run: () => void) {
   describe.each(names)('in %s', (name) => {
     let server: PreviewServer;
     let browser: Browser;
-    let context: BrowserContext;
+    let context: BrowserContext | undefined;
     let problems: string[];
     beforeAll(async () => {
       server = await preview({ root: 'web', configFile: 'web/vite.config.ts', preview: { port: 0 }, logLevel: 'error' });
-      browser = await engines[name].launch();
+      browser = await engines[name]();
     });
     afterAll(async () => {
       await browser.close();
       await server.close();
     });
-    beforeEach(async () => {
+    const open: typeof openIn = async ({ isMobile, ...options }, before) => {
       const url = server.resolvedUrls!.local[0]!;
-      context = await browser.newContext({ viewport: { width: 1300, height: 900 }, acceptDownloads: true });
+      await context?.close();
+      // Firefox has no phone mode, only the size and touch.
+      context = await browser.newContext({ viewport: { width: 1300, height: 900 }, acceptDownloads: true, ...options, ...(name !== 'firefox' && isMobile !== undefined && { isMobile }) });
       page = await context.newPage();
       page.setDefaultTimeout(20_000);
       // A reload starts the counts again, so the old ones are put aside first.
       if (process.env.COVERAGE) await context.addInitScript(() => addEventListener('pagehide', () => sessionStorage.setItem(`counts${Date.now()}`, JSON.stringify((globalThis as never as { __coverage__?: unknown }).__coverage__ ?? null))));
-      problems = [];
-      allowed = [];
       // In Firefox, Playwright reports an error of its own when a page reloads while its worker is loading.
       page.on('console', (m) => m.type() === 'error' && !m.text().includes('chrome://juggler/') && problems.push(m.text()));
       page.on('pageerror', (e) => problems.push(e.message));
       page.on('request', (r) => { if (!r.url().startsWith(new URL(url).origin) && !/^(blob|data):/.test(r.url())) problems.push(`outside request: ${r.url()}`); });
+      await before?.(context);
       await page.goto(url);
+    };
+    beforeEach(async () => {
+      problems = [];
+      allowed = [];
+      openIn = open;
+      await open({});
     });
     afterEach(async () => {
-      if (process.env.COVERAGE) await keepCounts(context);
-      await context.close();
+      if (process.env.COVERAGE) await keepCounts(context!);
+      await context!.close();
+      context = undefined;
       expect(problems.filter((p) => !allowed.some((a) => a.test(p)))).toEqual([]);
     });
     run();
