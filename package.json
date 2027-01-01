@@ -28,7 +28,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit && tsc -p web",
-    "test": "vitest run",
+    "test": "vitest run --coverage",
     "prepack": "npm run build",
     "web:dev": "vite web",
     "web:build": "npm run build && vite build web && node dist/cli/index.js inject web/dist -c web/mocha-og.config.json",

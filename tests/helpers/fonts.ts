@@ -39,3 +39,30 @@ export function collection(fonts: Uint8Array[]): Uint8Array {
   });
   return out;
 }
+
+/** Give a font other names. Each is platform, language, number and text, as in the "name" table. */
+export function rename(font: Uint8Array, names: [platform: number, language: number, id: number, text: string][]): Uint8Array {
+  const coded = names.map(([platform, , , text]) => (platform === 1 ? Uint8Array.from(text, (c) => c.charCodeAt(0)) : Uint8Array.from([...text].flatMap((c) => [c.charCodeAt(0) >> 8, c.charCodeAt(0) & 255]))));
+  const table = new Uint8Array(6 + names.length * 12 + coded.reduce((n, c) => n + c.length, 0));
+  const t = view(table);
+  t.setUint16(2, names.length);
+  t.setUint16(4, 6 + names.length * 12);
+  let at = 0;
+  names.forEach(([platform, language, id], i) => {
+    [platform, 0, language, id, coded[i]!.length, at].forEach((value, k) => t.setUint16(6 + i * 12 + k * 2, value));
+    table.set(coded[i]!, 6 + names.length * 12 + at);
+    at += coded[i]!.length;
+  });
+  const start = (font.length + 3) & ~3;
+  const out = new Uint8Array(start + table.length);
+  out.set(font);
+  out.set(table, start);
+  const v = view(out);
+  for (let i = 0; i < v.getUint16(4); i++) {
+    const record = 12 + i * 16;
+    if (String.fromCharCode(...out.subarray(record, record + 4)) !== 'name') continue;
+    v.setUint32(record + 8, start);
+    v.setUint32(record + 12, table.length);
+  }
+  return out;
+}

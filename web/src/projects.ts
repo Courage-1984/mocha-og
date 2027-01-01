@@ -63,6 +63,16 @@ export const catchUp = async (id: string) => {
   return now && take(now);
 };
 
+/**
+ * Safari, and every browser on an iPhone or iPad, clears what a site has saved after seven days of use without a visit to it.
+ * Sites added to the home screen are left alone. See webkit.org/tracking-prevention.
+ */
+export const forgetful = () => navigator.vendor.startsWith('Apple') && !(navigator as { standalone?: boolean }).standalone && !matchMedia('(display-mode: standalone)').matches;
+const REMINDED = 'mocha-og:reminded';
+const reminded = (): string[] => { try { return JSON.parse(localStorage.getItem(REMINDED) ?? '[]'); } catch { return []; } };
+export const wasReminded = (id: string) => reminded().includes(id);
+export const setReminded = (id: string) => { try { localStorage.setItem(REMINDED, JSON.stringify([...new Set([...reminded(), id])])); } catch { /* private window */ } };
+
 export const lastId = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
 export const rememberId = (id: string) => { try { localStorage.setItem(LAST, id); } catch { /* private window */ } };
 

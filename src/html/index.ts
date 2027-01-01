@@ -13,15 +13,14 @@ function* elements(node: T.Node): Generator<T.Element> {
   if ('childNodes' in node) for (const child of node.childNodes) yield* elements(child);
 }
 export const attr = (el: T.Element | undefined, name: string) => el?.attrs.find((a) => a.name === name)?.value;
-export const textOf = (el: T.Element) => el.childNodes.map((n) => ('value' in n ? n.value : '')).join('').trim();
+/** Text of a title or script, which hold nothing else. */
+export const textOf = (el: T.Element) => (el.childNodes as T.TextNode[]).map((n) => n.value).join('').trim();
 
 /** A byte order mark counts as text to the parser, which would end the head before it starts. */
 const withoutBom = (html: string) => html.replace(/^\uFEFF/, '');
 
-function headOf(html: string) {
-  const doc = parse(html, { sourceCodeLocationInfo: true });
-  return [...elements(doc)].find((el) => el.tagName === 'head');
-}
+/** The parser adds a head to pages that have none, so there always is one. */
+const headOf = (all: T.Element[]) => all.find((el) => el.tagName === 'head')!;
 
 function tagKey(el: T.Element): string | undefined {
   if (el.tagName === 'html' || el.tagName === 'title') return el.tagName;
@@ -53,8 +52,7 @@ const ANYWHERE = /^(html|jsonld|link:(icon|apple-touch-icon|manifest)|meta:.*)$/
 /** Every tag we know on a page, those in the head first. */
 export function tagsOf(html: string): { key: string; el: T.Element; inHead: boolean }[] {
   const all = [...elements(parse(html, { sourceCodeLocationInfo: true }))];
-  const head = all.find((el) => el.tagName === 'head');
-  const inside = new Set(head ? elements(head) : []);
+  const inside = new Set(elements(headOf(all)));
   return all
     .map((el) => ({ key: tagKey(el) ?? '', el, inHead: inside.has(el) }))
     .filter(({ key, inHead }) => key && (inHead || ANYWHERE.test(key)));
@@ -88,9 +86,8 @@ function localeOf(lang: string, site: string): string | undefined {
 
 /** Canonical URL written by the site itself, not by an earlier run. */
 export function ownCanonical(html: string): string | undefined {
-  const head = headOf(withoutBom(html).replace(BLOCK, ''));
-  for (const el of head ? elements(head) : []) if (tagKey(el) === 'link:canonical') return attr(el, 'href');
-  return undefined;
+  const head = headOf([...elements(parse(withoutBom(html).replace(BLOCK, '')))]);
+  return attr([...elements(head)].find((el) => tagKey(el) === 'link:canonical'), 'href');
 }
 
 /** "about/index.html" -> "/about/", "about.html" -> "/about". */
@@ -177,10 +174,10 @@ function insertionPoint(html: string): number {
   if (!/<(!doctype|html|head|title)\b/i.test(html)) throw new MochaError('not a full HTML page, no head');
   const doc = parse(html, { sourceCodeLocationInfo: true });
   const all = [...elements(doc)];
-  const head = all.find((el) => el.tagName === 'head');
-  const at = head?.sourceCodeLocation;
+  const head = headOf(all);
+  const at = head.sourceCodeLocation;
   if (at?.endTag) return at.endTag.startOffset;
-  const inside = head?.childNodes.map((n) => n.sourceCodeLocation?.endOffset ?? 0) ?? [];
+  const inside = head.childNodes.map((n) => n.sourceCodeLocation!.endOffset);
   const before = [at?.startTag?.endOffset, all.find((el) => el.tagName === 'html')?.sourceCodeLocation?.startTag?.endOffset];
   const doctype = doc.childNodes.find((n) => n.nodeName === '#documentType')?.sourceCodeLocation?.endOffset;
   return Math.max(0, doctype ?? 0, ...inside, ...before.map((n) => n ?? 0));

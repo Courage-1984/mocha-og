@@ -116,8 +116,11 @@ export async function check(config: Config, report: Report, read: (name: string)
     const name = path.startsWith(config.publicPath) ? path.slice(config.publicPath.length) : path;
     const data = await read(name);
     if (!data) return void errors.add(`${from} refers to missing file ${path}`);
-    const real = size ? imageSize(data) : undefined;
-    if (real && `${real.width}x${real.height}` !== size) errors.add(`${path} should be ${size} but is ${real.width}x${real.height}`);
+    // An SVG icon fits any size.
+    if (!size || size === 'any') return;
+    const real = imageSize(data);
+    if (!real) errors.add(`${path} is damaged, or not a picture`);
+    else if (`${real.width}x${real.height}` !== size) errors.add(`${path} should be ${size} but is ${real.width}x${real.height}`);
   };
   const manifest = await read('site.webmanifest');
   if (!manifest) report.warn('Nothing built yet, so only the config was checked.');

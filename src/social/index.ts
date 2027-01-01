@@ -31,6 +31,9 @@ function surface(kind: Config['social']['background'], colors: Palette, muted: s
 /** Raise this when the built-in cards change their look, so that shared links pick up the new ones. */
 const DESIGN = 4;
 
+/** The card a page uses: the one it names, or the usual one for its type. */
+const templateOf = (page: Page) => page.template ?? { website: 'brand', article: 'article', product: 'product', service: 'product', app: 'brand' }[page.type];
+
 const known = new WeakMap<Uint8Array, string>();
 /** Fingerprint of a file from the config. Worked out once for as long as the file stays in memory, as fonts and photos are large. */
 async function fileHash(config: Config, path: string): Promise<string> {
@@ -55,7 +58,8 @@ export async function cardVersion(config: Config, page: Page, logo: Logo, palett
   const { title, shareTitle, description, shareDescription, type, template: name, author, datePublished, tag, price, currency, cta, locale } = page;
   // Left out: what is not on the card, and the emoji folder, which is a path that differs per computer.
   const { banners: _, square: __, tagline: ___, emoji: ____, templates, ...look } = config.social;
-  const custom = Object.hasOwn(templates, name ?? '') ? templates[name!] : undefined;
+  const own = templateOf(page);
+  const custom = Object.hasOwn(templates, own) ? templates[own] : undefined;
   return hash(JSON.stringify([
     DESIGN, title, shareTitle, description, shareDescription, type, name, author, datePublished, tag, price, currency, cta, locale,
     look, config.site.name, config.site.url, config.site.locale, palette, logo.version, ...(await fontsOf(config)),
@@ -64,7 +68,7 @@ export async function cardVersion(config: Config, page: Page, logo: Logo, palett
 }
 
 async function template(config: Config, page: Page): Promise<CardTemplate> {
-  const name = page.template ?? { website: 'brand', article: 'article', product: 'product', service: 'product', app: 'brand' }[page.type];
+  const name = templateOf(page);
   const custom = Object.hasOwn(config.social.templates, name) ? config.social.templates[name] : undefined;
   if (typeof custom === 'function') return custom;
   if (typeof custom === 'string') {

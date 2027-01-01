@@ -6,7 +6,7 @@ import markUrl from '../logo.svg?url';
 import { toCheck, toErrors, type Check, type Section } from './checks.js';
 import { call, syncFiles } from './client.js';
 import { Site } from './site.js';
-import { blankProject, catchUp, deleteProject, isBlank, isNewerElsewhere, lastId, listProjects, ready, rememberId, saveProject, type Project } from './projects.js';
+import { blankProject, catchUp, deleteProject, forgetful, isBlank, isNewerElsewhere, lastId, listProjects, ready, rememberId, saveProject, setReminded, wasReminded, type Project } from './projects.js';
 import type { Draft, Preview } from './protocol.js';
 import { AllFiles, Checks, Code, Previews } from './results.js';
 import { logoSpec, Settings } from './settings.js';
@@ -63,6 +63,8 @@ function App() {
   const [behind, setBehind] = useState(false);
   /** The version that is already in storage. */
   const kept = useRef<Project | undefined>(undefined);
+  /** Projects whose owner knows that this browser may delete them. */
+  const [told, setTold] = useState<string[]>([]);
   const live = useRef(project);
   live.current = project;
 
@@ -175,10 +177,12 @@ function App() {
     setBusy(true);
     try { await action(); } catch (e) { fail(toErrors((e as Error).message)[0]!.text); } finally { setBusy(false); }
   };
+  const remind = () => { setReminded(project.id); setTold([...told, project.id]); };
   const exportProject = () => work(async () => {
     syncFiles(usedFiles(project).files);
     download(await call('exportProject', { config }), `${fileName(project.name)}.mocha-og.zip`);
     syncFiles(project.files);
+    remind();
     if (config.social?.fonts || config.social?.fallbackFonts) say("Exported, with your font inside. Check the font's licence before you share the project.");
   });
   const importProject = (file: { name: string; data: Uint8Array }) => work(async () => {
@@ -195,6 +199,8 @@ function App() {
   const unique = checks.filter((c, i) => checks.findIndex((o) => o.text === c.text) === i);
   const known = projects.some((p) => p.id === project.id) ? projects : [...projects, project];
   const usable = hasLogo && Boolean(preview) && !errors.length;
+  const atRisk = forgetful();
+  const warn = atRisk && hasLogo && config.site?.url !== DEMO.site.url && !told.includes(project.id) && !wasReminded(project.id);
   const go = (section: Section) => { setPane('settings'); setFocus({ section, at: Date.now() }); };
 
   return (
@@ -215,11 +221,12 @@ function App() {
             <button type="button" disabled={busy} onClick={() => void exportProject()}>Export project</button>
             <Drop class="mini" limitMb={150} label="Import project" accept=".zip,.json" onError={fail} onFiles={([f]) => void importProject(f!)} />
             <button type="button" class="quiet" onClick={() => void removeProject()}>Delete project</button>
-            <p class="hint">{saved ? 'Saved in this browser only. Export a copy to keep it safe or use it with the command line tool.' : 'This browser is not letting the page save. Export your project before you close it.'}</p>
+            <p class="hint">{saved && atRisk ? 'Saved in this browser only, which can delete it after about a week without a visit. Export a copy to keep it.' : saved ? 'Saved in this browser only. Export a copy to keep it safe or use it with the command line tool.' : 'This browser is not letting the page save. Export your project before you close it.'}</p>
           </div>
         </details>
         <button type="button" class="primary" disabled={!usable || busy} onClick={() => void pack()}>{busy ? 'Preparing…' : <>Download<span class="rest"> everything</span></>}</button>
       </header>
+      {warn && <div class="remind" role="note"><p><b>Keep a copy of this project.</b> This browser can delete what websites save after about a week without a visit.</p><div class="row"><button type="button" disabled={busy} onClick={() => void exportProject()}>Export it now</button><button type="button" class="quiet" onClick={remind}>Hide this</button></div></div>}
       {mode === 'html' ? <Site config={config} files={project.files} ready={usable} fail={fail} say={say} toStudio={() => setMode('studio')} /> : (
         <main class={hasLogo ? `studio show-${pane}` : ''}>
           {hasLogo && <h1 class="sr">mocha-og studio</h1>}

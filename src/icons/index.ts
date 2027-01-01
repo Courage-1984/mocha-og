@@ -39,7 +39,8 @@ export async function buildIcons(config: Config, logo: Logo, palette: Palette, o
   const inIco = [16, 32, 48];
   inIco.forEach((size) => out.uses(part(size)));
   out.emitFile('favicon.ico', async () => encodeIco(await Promise.all(inIco.map(async (size) => ({ size, png: await out.png(part(size), size, size, tabIcon(size)) })))));
-  if (mark.vector) out.emitFile('favicon.svg', () => (shape === 'none' ? themedFavicon(tab, scale) : compose(tabLogo, tabOptions(512))));
+  const vector = () => (shape === 'none' ? themedFavicon(tab, scale) : compose(tabLogo, tabOptions(512)));
+  if (mark.vector) out.emitFile('favicon.svg', vector);
   // iOS fills transparency with black, so this one is opaque.
   out.emitPng('apple-touch-icon.png', 180, 180, icon(onBackground, 180, 180, behind, 0.8));
   for (const size of [192, 512]) {

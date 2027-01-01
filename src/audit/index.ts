@@ -128,7 +128,7 @@ export async function auditPage(name: string, source: string, url: string, looku
   const pictures = all('meta:og:image').length;
   if (pictures > 1 && all('meta:og:image:width').length === 1) add('warning', `There are ${pictures} share images but one set of dimensions.`, 'Put the width and height straight after the picture they belong to, or keep one picture.');
 
-  const last = Math.max(0, ...tags.filter((t) => /^meta:og:(title|description|image|url)$/.test(t.key)).map((t) => t.el.sourceCodeLocation?.endOffset ?? 0));
+  const last = Math.max(0, ...tags.filter((t) => /^meta:og:(title|description|image|url)$/.test(t.key)).map((t) => t.el.sourceCodeLocation!.endOffset));
   if (new TextEncoder().encode(html.slice(0, last)).length > LIMITS.head) add('warning', 'The share tags come after the first 300 KB of the page, where WhatsApp stops reading.', 'Move them to the top of the <head>.');
 
   await auditImage({ content, full, facts, lookup, add });

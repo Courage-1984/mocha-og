@@ -79,6 +79,7 @@ export const nodePlatform: Platform = {
     const page = await (await (browser ??= launch())).newPage({ viewport: { width, height } });
     try {
       await page.setContent(html, { waitUntil: 'load' });
+      /* v8 ignore next -- runs inside the browser that Playwright opens */
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       return await page.screenshot({ type: 'png' });
     } finally {

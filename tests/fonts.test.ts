@@ -2,13 +2,13 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resolveConfig } from '../src/config/load.js';
 import { generate } from '../src/core.js';
 import { chooseFonts, facesOf, fontOfWeight, isPacked, isPackedVariable, nearest, styleOf, takeFace } from '../src/fonts/index.js';
 import { pin } from '../src/fonts/pin.js';
 import { Report } from '../src/util.js';
-import { collection, edit, variableFont } from './helpers/fonts.js';
+import { collection, edit, rename, variableFont } from './helpers/fonts.js';
 
 let dir: string;
 let variable: Uint8Array;
@@ -53,6 +53,36 @@ describe('font files', () => {
     expect(facesOf(edit(bold, 'OS/2', 62, 1))[0]!.italic).toBe(true);
     const old = (style: number) => facesOf(edit(edit(bold, 'head', 44, style), 'OS/2', 'rename'))[0]!;
     expect([old(0), old(1), old(2)].map(({ weight, italic, restricted }) => [weight, italic, restricted])).toEqual([[400, false, false], [700, false, false], [400, true, false]]);
+  });
+
+  it('prefers the English name, wherever it was written', () => {
+    const family = (...names: Parameters<typeof rename>[1]) => facesOf(rename(light, names))[0]!.family;
+    expect(family([3, 0x411, 1, '日本'], [3, 0x409, 1, 'Nihon'], [1, 0, 1, 'Mac'])).toBe('Nihon');
+    expect(family([3, 0x411, 1, '日本'], [1, 0, 1, 'Mac'])).toBe('Mac');
+    expect(family([1, 11, 1, 'x'], [0, 0, 1, 'Ünï'])).toBe('x');
+    expect(family([0, 0, 1, 'Ünï'])).toBe('Ünï');
+    expect(family([3, 0x409, 1, 'Some Light'], [3, 0x409, 16, 'Some'])).toBe('Some');
+  });
+
+  it('leaves axes other than the weight at their usual value', async () => {
+    const at = facesOf(variable)[0]!;
+    const other = variable.slice();
+    const place = Buffer.from(other).lastIndexOf('wght');
+    other.set(Buffer.from('wdth'), Buffer.from(other).indexOf('wght'));
+    expect(place).toBeGreaterThan(0);
+    const [face] = facesOf(other);
+    expect(face!.axes).toEqual([{ ...at.axes[0], tag: 'wdth' }]);
+    expect(facesOf(await fontOfWeight(other, 700))[0]!.axes).toEqual([]);
+  });
+
+  it('tries again when its tool did not load, and says so when a font cannot be changed', async () => {
+    vi.resetModules();
+    const [{ setPlatform }, { nodePlatform }, fresh] = await Promise.all([import('../src/platform/index.js'), import('../src/platform/node.js'), import('../src/fonts/pin.js')]);
+    setPlatform({ ...nodePlatform, fontTool: async () => { throw new Error('offline'); } });
+    await expect(fresh.pin(variable, [['wght', 400]])).rejects.toThrow('offline');
+    setPlatform(nodePlatform);
+    expect(facesOf(await fresh.pin(variable, [['wght', 400]]))[0]!.weight).toBe(400);
+    await expect(fresh.pin(edit(variable, 'glyf', 'rename').slice(0, 300), [['wght', 400]])).rejects.toThrow('This variable font could not be read.');
   });
 
   it('takes one font out of a collection', async () => {
@@ -110,6 +140,12 @@ describe('choosing from files', () => {
     const other = chooseFonts([file('x.ttc', collection([edit(light, 'name', 'rename'), bold]))], [facesOf(bold)[0]!.postscript]);
     expect(facesOf(other.regular.data)[0]!.weight).toBe(700);
     expect(other.bold).toBeUndefined();
+  });
+  it('names a face without a name of its own after the file, and knows packed variable fonts', async () => {
+    const nameless = edit(light, 'name', 'rename');
+    expect(chooseFonts([file('pair.ttc', collection([nameless, nameless]))]).regular.name).toBe('pair.ttf');
+    const wide = await packed('node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2');
+    expect(chooseFonts([file('b.woff2', wide)]).variable).toBe(true);
   });
   it('goes by the file name when the file is packed', async () => {
     const [a, b] = await Promise.all(['templates/fonts/inter-latin-400-normal.woff', 'templates/fonts/inter-latin-700-normal.woff'].map(packed)) as [Uint8Array, Uint8Array];

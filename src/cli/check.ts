@@ -35,7 +35,7 @@ async function load(url: string, limit: number): Promise<{ status: number; url: 
     if ((size += part.length) > limit) throw new MochaError(`${url} is larger than ${limit / 1024 / 1024} MB.`);
     parts.push(part);
   }
-  return { status: response.status, url: response.url || url, type: response.headers.get('content-type') ?? '', data: Buffer.concat(parts) };
+  return { status: response.status, url: response.url, type: response.headers.get('content-type') ?? '', data: Buffer.concat(parts) };
 }
 
 const lookup: Lookup = async (url) => {
