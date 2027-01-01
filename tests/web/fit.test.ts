@@ -14,6 +14,8 @@ studio(() => {
       });
       expect(name.hidden, `hidden part of the name at ${width}`).toBeLessThanOrEqual(0);
       expect(name.header, `header at ${width}`).toBeLessThan(115);
+      const last = await page.getByRole('tab', { name: 'Checks' }).evaluate((tab) => tab.getBoundingClientRect().right - innerWidth);
+      expect(last, `hidden part of the last tab at ${width}`).toBeLessThanOrEqual(0);
     }
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const small = await page.evaluate(() => {

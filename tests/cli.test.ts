@@ -169,7 +169,10 @@ describe('check', () => {
     const all = JSON.parse((await cli('check', `${address}/`, '--all', '--json')).out);
     expect(all.pages).toHaveLength(3);
     expect(JSON.stringify(all.findings)).toContain('/gone answers with error 404');
-    expect(JSON.parse((await cli('check', `${address}/`, '--all', '--max', '2', '--json')).out).pages).toHaveLength(2);
+    const two = JSON.parse((await cli('check', `${address}/`, '--all', '--max', '2', '--json')).out);
+    expect(two.pages).toHaveLength(2);
+    expect(two.findings.map((f: { message: string }) => f.message)).toContain('Only the first 2 pages were checked.');
+    expect(JSON.stringify(all.findings)).not.toContain('Only the first');
   });
 });
 

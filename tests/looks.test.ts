@@ -16,6 +16,8 @@ const site = { name: 'Bean There', url: 'https://beanthere.example', description
 const home = { path: '/', title: 'Coffee roasted on Tuesdays', description: 'Small-batch beans, posted the same day they leave the roaster.' };
 const article = { path: '/', type: 'article', tag: 'Brewing', author: 'Robin Vale', datePublished: '2026-03-04', title: 'Dialling in a new bag without wasting half of it', description: 'Three shots, one variable at a time.' };
 const product = { path: '/', type: 'product', title: 'House blend, 1 kg', description: 'Cocoa, hazelnut, a little orange.', price: 24, currency: 'USD', cta: 'Order a bag' };
+const LINE = 'Small-batch coffee from beans we roast on Tuesdays and post the same day. ';
+const long = { ...article, title: 'A very long title that goes on and on about coffee, beans, water, time and the people who like them, '.repeat(2), description: LINE.repeat(8) };
 const card = 'og/index.png';
 const photo = { ...product, image: 'photo.png' };
 
@@ -24,6 +26,12 @@ const CASES: [name: string, config: object, file: string][] = [
   ['clean-article', { pages: [article], social: { background: 'dots' } }, card],
   ['clean-product-photo', { pages: [photo] }, 'og/index.jpg'],
   ['clean-square', { pages: [article] }, 'og/index-square.png'],
+  ['long-texts', { pages: [long] }, card],
+  ['long-texts-square', { pages: [long] }, 'og/index-square.png'],
+  ['price-and-address', { pages: [{ ...product, cta: undefined }], site: { ...site, url: 'https://a-rather-long-name-for-a-small-coffee-shop.example' } }, card],
+  ['price-and-long-button', { pages: [{ ...product, cta: 'Order a bag of this coffee before the end of the week' }] }, card],
+  ['cover-long-line', { social: { tagline: LINE.repeat(3) } }, 'social/facebook.png'],
+  ['cover-long-line-wide', { logo: 'wide.svg', social: { tagline: LINE.repeat(3) } }, 'social/x.png'],
   ['bold', { pages: [product], social: { style: 'bold', font: 'space-grotesk' } }, card],
   ['bold-grid-square', { pages: [home], social: { style: 'bold', background: 'grid' } }, 'og/index-square.png'],
   ['split', { pages: [home], social: { style: 'split', font: 'bricolage-grotesque' } }, card],

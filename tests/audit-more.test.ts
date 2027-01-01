@@ -123,6 +123,8 @@ describe('folders and addresses', () => {
     answers['/broken'] = say('text/plain', 'oops', 500);
     const problems = async (icon: string) => { answers['/'] = page(icon); return (await checkAddress(`${base}/`)).pages[0]!.findings.filter((f) => f.level === 'error').length; };
     expect([await problems('/gone'), await problems('/page')]).toEqual([2, 2]);
+    answers['/refused'] = say('text/html', 'no', 400);
+    expect(await problems('/refused')).toBe(0);
     expect([await problems('/broken'), await problems('data:image/png;base64,AA'), await problems('http://127.0.0.1:9/x.png')]).toEqual([0, 0, 0]);
   });
 

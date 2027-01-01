@@ -173,6 +173,12 @@ Functions are drawn with [Satori](https://github.com/vercel/satori), which suppo
 
 The engine in `src/` is shared. `src/platform/node.ts` and `web/src/platform.ts` supply what differs: files, fonts and image decoding. Every push to `main` tests and publishes the studio. After that, and every Monday, GitHub tries the published page in Safari, Chrome, Edge and Firefox, on iPhone and iPad simulators and on an Android emulator.
 
+**If a change does not show up on the live page,** a test stopped it and the old version stays online. The Actions tab on GitHub says which one. The usual reasons:
+
+- A line in `src/` has no test. `npm test` lists it.
+- A new button or field in the studio, or a new command or option, has no test. Add it to `tests/web/controls.test.ts` or `tests/cli.test.ts`.
+- Cards or icons look different from the pictures in `tests/looks`. If that was the idea, run `npx vitest run tests/looks.test.ts` with `UPDATE_LOOKS=1` set, and look at the new pictures before you commit them.
+
 ## Licence
 
 MIT. The Logi-Ink logo, fonts, emoji and renderer have their own terms: see [NOTICE](NOTICE).
