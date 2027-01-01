@@ -53,6 +53,8 @@ function App() {
   const [view, setView] = useState<View>('previews');
   const [mode, setMode] = useState<'studio' | 'html'>('studio');
   const [page, setPage] = useState(0);
+  /** On small screens only one of the two is shown. */
+  const [pane, setPane] = useState<'settings' | 'results'>('results');
   const [focus, setFocus] = useState<{ section: Section; at: number }>();
   const [toast, setToast] = useState<{ text: string; bad?: boolean; undo?: () => void }>();
   const [busy, setBusy] = useState(false);
@@ -98,6 +100,10 @@ function App() {
     const timer = setTimeout(() => setToast(undefined), toast.undo || toast.bad ? 10_000 : 4000);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  // The introduction in index.html is for people who have nothing open yet.
+  const introduce = Boolean(project) && !hasLogo && mode === 'studio';
+  useEffect(() => { if (project) document.body.classList.toggle('working', !introduce); }, [introduce, project]);
 
   if (!project) return null;
   const say = (text: string) => setToast({ text });
@@ -161,7 +167,7 @@ function App() {
   const unique = checks.filter((c, i) => checks.findIndex((o) => o.text === c.text) === i);
   const known = projects.some((p) => p.id === project.id) ? projects : [...projects, project];
   const usable = hasLogo && Boolean(preview) && !errors.length;
-  const go = (section: Section) => setFocus({ section, at: Date.now() });
+  const go = (section: Section) => { setPane('settings'); setFocus({ section, at: Date.now() }); };
 
   return (
     <>
@@ -184,16 +190,16 @@ function App() {
             <p class="hint">{saved ? 'Saved in this browser only. Export a copy to keep it safe or use it with the command line tool.' : 'This browser is not letting the page save. Export your project before you close it.'}</p>
           </div>
         </details>
-        <button type="button" class="primary" disabled={!usable || busy} onClick={() => void pack()}>{busy ? 'Preparing…' : 'Download everything'}</button>
+        <button type="button" class="primary" disabled={!usable || busy} onClick={() => void pack()}>{busy ? 'Preparing…' : <>Download<span class="rest"> everything</span></>}</button>
       </header>
       {mode === 'html' ? <Site config={config} files={project.files} ready={usable} fail={fail} say={say} toStudio={() => setMode('studio')} /> : (
-        <main class={hasLogo ? 'studio' : ''}>
-          <h1 class="sr">mocha-og studio</h1>
+        <main class={hasLogo ? `studio show-${pane}` : ''}>
+          {hasLogo && <h1 class="sr">mocha-og studio</h1>}
           {hasLogo && <Settings config={project.config} files={project.files} preview={preview} focus={focus} set={set} attach={attach} remove={remove} fail={fail} />}
           <section class="results" aria-label="Results">
             {!hasLogo ? (
               <div class="welcome">
-                <h2>One logo in, every icon and share image out</h2>
+                <h1>One logo in, every icon and share image out</h1>
                 <p>Add your logo to get favicons, app icons, share images, profile covers, logo versions and the tags to go with them. It all happens in your browser, so your files stay with you.</p>
                 <Drop class="main" label="Add your logo" accept=".svg,.png,.webp,.jpg,.jpeg" onError={fail} onFiles={([f]) => attach('logo.src', 'logo', f!)} />
                 <button type="button" onClick={() => void tryDemo().catch(() => fail('The example could not be loaded. Check your connection.'))}>Try the example</button>
@@ -212,12 +218,14 @@ function App() {
               </>
             )}
           </section>
+          {hasLogo && (
+            <div class="panes">
+              <button type="button" aria-pressed={pane === 'settings'} onClick={() => { setPane('settings'); scrollTo(0, 0); }}>Settings</button>
+              <button type="button" aria-pressed={pane === 'results'} onClick={() => { setPane('results'); scrollTo(0, 0); }}>Results</button>
+            </div>
+          )}
         </main>
       )}
-      <footer>
-        <p>Free and open source. Nothing you add here is uploaded. <a href="https://github.com/Courage-1984/mocha-og">Code and command line tool</a></p>
-        <p>Emoji by Twemoji, licensed under CC BY 4.0.</p>
-      </footer>
       <div class="toast-area" role="status" aria-live="polite">
         {toast && <div class={toast.bad ? 'toast bad' : 'toast'}><span>{toast.text}</span>{toast.undo && <button type="button" onClick={() => { toast.undo!(); setToast(undefined); }}>Undo</button>}<button type="button" class="quiet" aria-label="Dismiss" onClick={() => setToast(undefined)}>×</button></div>}
       </div>
@@ -225,4 +233,7 @@ function App() {
   );
 }
 
-render(<App />, document.getElementById('app')!);
+// The page comes with its first screen as plain HTML. The app takes its place.
+const root = document.getElementById('app')!;
+root.textContent = '';
+render(<App />, root);

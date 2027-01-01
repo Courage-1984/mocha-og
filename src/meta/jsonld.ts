@@ -72,6 +72,9 @@ export function buildGraph(config: Config, page: Page): { '@context': string; '@
   } else if (page.type === 'service') {
     nodes.push(clean({ '@type': 'Service', '@id': `${url}#service`, name: page.title, description: page.description, provider: ref(orgId), url, offers }));
   }
+  if (page.type === 'app') {
+    nodes.push(clean({ '@type': 'WebApplication', '@id': `${url}#app`, name: page.path === '/' ? site.name : page.title, url, description: page.description, applicationCategory: page.category, operatingSystem: 'Any', image: [image], publisher: ref(orgId), offers }));
+  }
   if (page.faq?.length) {
     nodes.push({
       '@type': 'FAQPage', '@id': `${url}#faq`,
@@ -86,7 +89,7 @@ const REQUIRED: Record<string, string[]> = {
   Organization: ['name', 'url'], LocalBusiness: LOCAL, ProfessionalService: LOCAL, Store: LOCAL, Restaurant: LOCAL,
   WebSite: ['name', 'url'], WebPage: ['name', 'url'], BreadcrumbList: ['itemListElement'],
   Article: ['headline', 'image', 'datePublished', 'author'], Product: ['name', 'image', 'offers'],
-  Service: ['name', 'provider'], FAQPage: ['mainEntity'],
+  Service: ['name', 'provider'], WebApplication: ['name', 'applicationCategory'], FAQPage: ['mainEntity'],
 };
 
 export function validateGraph(graph: { '@graph': Node[] }, label: string, report: Report) {

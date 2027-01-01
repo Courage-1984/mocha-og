@@ -25,7 +25,9 @@ export const pageSchema = z.strictObject({
   shareDescription: z.string().optional(),
   /** Language of this page, when it differs from site.locale. */
   locale: locale.optional(),
-  type: z.enum(['website', 'article', 'product', 'service']).default('website'),
+  type: z.enum(['website', 'article', 'product', 'service', 'app']).default('website'),
+  /** For apps: a category such as DesignApplication or BusinessApplication, from Google's list. */
+  category: z.string().optional(),
   /** Built-in card (brand, article, product) or a key of social.templates. */
   template: z.string().optional(),
   /** Local picture used inside the card. */

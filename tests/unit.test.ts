@@ -131,6 +131,16 @@ describe('meta', () => {
     expect(new Set(metas).size).toBe(metas.length);
   });
 
+  it('describes a free web app', async () => {
+    const { config, page } = await setup({ type: 'app', category: 'DesignApplication', price: 0, currency: 'USD', description: 'D' });
+    const report = new Report();
+    const graph = buildGraph(config, page);
+    expect(graph['@graph'].at(-1)).toMatchObject({ '@type': 'WebApplication', applicationCategory: 'DesignApplication', offers: { price: 0, priceCurrency: 'USD' } });
+    validateGraph(graph, '/x', report);
+    expect(report.warnings).toEqual([]);
+    expect(buildHead(config, page, palette).map((t) => t.html)).toContain('<meta property="og:type" content="website">');
+  });
+
   it('links the graph together and reports what is missing', async () => {
     const { config, page } = await setup({ type: 'product' });
     const report = new Report();

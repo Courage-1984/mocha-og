@@ -1,7 +1,7 @@
 {
   "name": "mocha-og",
-  "version": "0.1.0",
-  "description": "Generate favicons, logo variants, social images, meta tags, JSON-LD and colour tokens from one SVG and one config file.",
+  "version": "0.2.0",
+  "description": "Favicons, share images, logo versions, meta tags and a site check, from one logo and one config file.",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -33,6 +33,7 @@
     "web:dev": "vite web",
     "web:build": "npm run build && vite build web && node dist/cli/index.js inject web/dist -c web/mocha-og.config.json",
     "web:preview": "vite preview web",
+    "showcase": "npm run build && node scripts/showcase.mjs && npm run web:build && node scripts/showcase.mjs studio",
     "test:web": "vitest run -c vitest.web.config.ts"
   },
   "keywords": [

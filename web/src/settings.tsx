@@ -67,7 +67,7 @@ const BACKGROUNDS: [string, string][] = [['plain', 'Plain'], ['gradient', 'Gradi
 const FONTS: [string, string][] = [['inter', 'Inter, plain and clear'], ['bricolage-grotesque', 'Bricolage Grotesque, friendly'], ['space-grotesk', 'Space Grotesk, technical'], ['fraunces', 'Fraunces, warm with serifs'], ['playfair-display', 'Playfair Display, elegant'], ['jetbrains-mono', 'JetBrains Mono, like code']];
 const FONT_FILES = '.ttf,.otf,.woff,.woff2';
 
-const TYPES: [string, string][] = [['website', 'Page'], ['article', 'Article'], ['product', 'Product'], ['service', 'Service']];
+const TYPES: [string, string][] = [['website', 'Page'], ['article', 'Article'], ['product', 'Product'], ['service', 'Service'], ['app', 'App']];
 
 function PageForm({ index, p }: { index: number; p: SettingsProps }) {
   const page = p.config.pages[index];
@@ -79,7 +79,7 @@ function PageForm({ index, p }: { index: number; p: SettingsProps }) {
     p.set('pages', pages);
   };
   const text = (key: string, label: string, extra: object = {}) => <Field label={label} value={page[key]} onChange={(v) => set(key, v)} {...extra} />;
-  const sold = page.type === 'product' || page.type === 'service';
+  const sold = page.type === 'product' || page.type === 'service' || page.type === 'app';
   const faq: { question: string; answer: string }[] = page.faq ?? [];
   return (
     <details class="page">
@@ -105,9 +105,9 @@ function PageForm({ index, p }: { index: number; p: SettingsProps }) {
             <NumberField label="Price" value={page.price} onChange={(v) => set('price', v)} />
             {text('currency', 'Currency', { placeholder: 'ZAR' })}
           </div>
-          {text('cta', 'Button text', { placeholder: 'Get a quote' })}
+          {page.type === 'app' ? text('category', 'Kind of app', { placeholder: 'BusinessApplication', hint: 'One of the names Google lists, such as GameApplication or UtilitiesApplication.' }) : text('cta', 'Button text', { placeholder: 'Get a quote' })}
         </>}
-        {page.type && page.type !== 'website' && text('tag', 'Label above the title', { placeholder: 'New' })}
+        {page.type && !['website', 'app'].includes(page.type) && text('tag', 'Label above the title', { placeholder: 'New' })}
         <Drop class="small" label={page.image ? 'Change picture on the card' : 'Add a picture to the card'} accept=".png,.webp,.jpg,.jpeg" onError={p.fail} onFiles={([f]) => p.attach(`pages.${index}.image`, 'images', f!)}>
           {page.image && <Picture data={p.files[at(page.image)]} name={page.image} alt="Picture on the card" />}
         </Drop>

@@ -1,4 +1,5 @@
-import { cpSync, createReadStream, existsSync, readdirSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync } from 'node:fs';
+import { copyFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -18,8 +19,11 @@ const emoji = (): Plugin => ({
       createReadStream(join(emojiDir, name)).pipe(res);
     });
   },
-  writeBundle({ dir }) {
-    for (const name of readdirSync(emojiDir)) if (/^[0-9a-f-]+\.svg$/.test(name)) cpSync(join(emojiDir, name), join(dir!, 'emoji', name));
+  async writeBundle({ dir }) {
+    const to = join(dir!, 'emoji');
+    await mkdir(to, { recursive: true });
+    const names = readdirSync(emojiDir).filter((name) => /^[0-9a-f-]+\.svg$/.test(name));
+    await Promise.all(names.map((name) => copyFile(join(emojiDir, name), join(to, name))));
   },
 });
 

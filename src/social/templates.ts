@@ -3,8 +3,13 @@ import { h, img, type CardContext, type CardTemplate, type Child, type Element }
 
 const PAD = 72;
 const oneLine = (maxWidth: number) => ({ display: 'block', lineClamp: 1, maxWidth, wordBreak: 'break-all' });
-/** Dark enough everywhere for white text on a white photo, and darkest where the small text is. */
-const SHADE = 'linear-gradient(to bottom, rgba(10,10,10,0.66), rgba(10,10,10,0.56) 30%, rgba(10,10,10,0.74) 62%, rgba(10,10,10,0.9))';
+/** Share of a wide photo card that holds the text. */
+const TEXT_SIDE = 0.6;
+/** Dark enough behind the text for white letters on a white photo. On wide cards the other side of the photo stays clear. */
+const shade = (tall: boolean, rtl: boolean) =>
+  tall
+    ? 'linear-gradient(to bottom, rgba(10,10,10,0.66), rgba(10,10,10,0.56) 30%, rgba(10,10,10,0.74) 62%, rgba(10,10,10,0.9))'
+    : `linear-gradient(to ${rtl ? 'left' : 'right'}, rgba(10,10,10,0.84), rgba(10,10,10,0.66) 66%, rgba(10,10,10,0.08))`;
 
 interface Layout {
   tag?: string;
@@ -22,7 +27,8 @@ async function card(ctx: CardContext, { tag, footer, footerHeight }: Layout): Pr
   const photo = style === 'photo' ? ctx.imageAt : undefined;
   const centered = style === 'centered';
   const panel = !photo && (ctx.imageAt || style === 'split') ? Math.round((tall ? height : width) * 0.38) : 0;
-  const room = width - (tall ? 0 : panel) - PAD * 2;
+  const beside = photo && !tall;
+  const room = beside ? Math.round(width * TEXT_SIDE) : width - (tall ? 0 : panel) - PAD * 2;
   const showLogo = style !== 'split' || Boolean(ctx.imageAt);
 
   // The title comes first: it only leaves the description more lines while it still fits itself.
@@ -37,13 +43,13 @@ async function card(ctx: CardContext, { tag, footer, footerHeight }: Layout): Pr
       bold: true,
       quiet,
     });
-  let title = await fitTitle(panel || tall ? 3 : 2, true);
+  let title = await fitTitle(panel || tall || beside ? 3 : 2, true);
   if (title.cut) title = await fitTitle(1, false);
   const description = about
     ? await ctx.fit(about, {
         width: room,
         sizes: tall ? [40, 34, 30] : [32, 28, 24],
-        maxLines: tall || panel ? 4 : 3,
+        maxLines: tall || panel || beside ? 4 : 3,
         preferLines: tall && !panel ? 3 : 2,
         maxHeight: free - title.height - 24,
       })
@@ -85,7 +91,7 @@ async function card(ctx: CardContext, { tag, footer, footerHeight }: Layout): Pr
       'div',
       { width, height, backgroundColor: colors.background, color: colors.text },
       img(await photo(width, height), width, height, full),
-      h('div', { ...full, width, height, backgroundImage: SHADE }),
+      h('div', { ...full, width, height, backgroundImage: shade(tall, ctx.rtl) }),
       h('div', { ...full, width, height }, content),
     );
   }

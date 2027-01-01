@@ -49,9 +49,13 @@ describe('card styles', () => {
     const picture = await pixels('og/index.jpg');
     const white = (r: number, g: number, b: number) => Math.min(r, g, b) > 215;
     for (const rows of [[72, 144], [210, 480], [520, 560]] as [number, number][]) expect(ink(picture, white, rows).count, `rows ${rows}`).toBeGreaterThan(300);
-    // The lightest the photo gets behind the text still gives white text 4.5 to 1.
-    const backdrop = Math.max(...[150, 200, 300, 400, 500, 600].map((y) => picture.data[(y * 1200 + 1190) * 4]!));
-    expect(backdrop).toBeLessThanOrEqual(118);
+    // The text ends at 792. Up to there even a white photo is dark enough for 4.5 to 1, and beyond it the photo shows.
+    const grey = (x: number) => Math.max(...[20, 180, 500, 610].map((y) => picture.data[(y * 1200 + x) * 4]!));
+    expect(ink(picture, white, [72, 560]).right).toBeGreaterThan(1100);
+    expect(Math.max(grey(10), grey(400), grey(792))).toBeLessThanOrEqual(118);
+    expect(grey(1190)).toBeGreaterThan(215);
+    const right = await make({ site: { ...site, locale: 'he_IL' }, social: { style: 'photo', banners: false }, pages: [{ ...article, title: 'abc', image: 'white.jpg' }] }, card);
+    expect((await right.pixels('og/index.jpg')).data[(20 * 1200 + 1190) * 4]!).toBeLessThan(70);
   });
 
   it('centres one line and several lines alike', async () => {

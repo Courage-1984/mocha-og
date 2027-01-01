@@ -29,7 +29,7 @@ function surface(kind: Config['social']['background'], colors: Palette, muted: s
 }
 
 /** Raise this when the built-in cards change their look, so that shared links pick up the new ones. */
-const DESIGN = 3;
+const DESIGN = 4;
 
 /** Fingerprint of everything that goes into a page's card. Cheap, as nothing is drawn. */
 export async function cardVersion(config: Config, page: Page, logo: Logo, palette: Palette): Promise<string> {
@@ -46,7 +46,7 @@ export async function cardVersion(config: Config, page: Page, logo: Logo, palett
 }
 
 async function template(config: Config, page: Page): Promise<CardTemplate> {
-  const name = page.template ?? { website: 'brand', article: 'article', product: 'product', service: 'product' }[page.type];
+  const name = page.template ?? { website: 'brand', article: 'article', product: 'product', service: 'product', app: 'brand' }[page.type];
   const custom = Object.hasOwn(config.social.templates, name) ? config.social.templates[name] : undefined;
   if (typeof custom === 'function') return custom;
   if (typeof custom === 'string') {

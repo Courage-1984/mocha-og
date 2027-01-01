@@ -7,8 +7,47 @@
     <meta name="referrer" content="no-referrer">
   </head>
   <body>
-    <div id="app"></div>
-    <noscript>mocha-og makes everything inside your browser, so it needs JavaScript turned on.</noscript>
+    <div id="app">
+      <main class="welcome">
+        <h1>One logo in, every icon and share image out</h1>
+        <p>Add your logo to get favicons, app icons, share images, profile covers, logo versions and the tags to go with them. It all happens in your browser, so your files stay with you.</p>
+        <noscript><p><b>mocha-og makes everything inside your browser, so it needs JavaScript turned on.</b></p></noscript>
+      </main>
+    </div>
+    <section id="about" aria-label="About mocha-og">
+      <h2>What you get</h2>
+      <p>These were all made by mocha-og from one small coffee cup logo.</p>
+      <div class="gallery">
+        <figure class="big"><img src="../docs/card-split.png" width="800" height="420" alt="Share image with the title on the left and the logo on a brown panel on the right" loading="lazy"><figcaption>A share image for every page, in five styles</figcaption></figure>
+        <figure><img src="../docs/card-photo.png" width="800" height="420" alt="Share image for a product, with white text over a picture of a latte" loading="lazy"><figcaption>Over your own photo</figcaption></figure>
+        <figure><img src="../docs/card-bold.png" width="800" height="420" alt="Share image for an article, with white text on brown" loading="lazy"><figcaption>In your main colour</figcaption></figure>
+      </div>
+      <div class="gallery">
+        <figure><div class="browser"><div class="tab"><img src="../docs/icon-tab.png" width="64" height="64" alt="" loading="lazy"><span>Coffee roasted on Tuesdays</span><i aria-hidden="true">×</i></div></div><figcaption>Browser tab icons, for light and dark</figcaption></figure>
+        <figure><div class="phone"><img class="ios" src="../docs/icon-phone.png" width="180" height="180" alt="Square icon with round corners" loading="lazy"><img class="round" src="../docs/icon-round.png" width="192" height="192" alt="Round icon" loading="lazy"></div><figcaption>Phone icons that survive every crop</figcaption></figure>
+        <figure><img src="../docs/cover.png" width="1000" height="250" alt="Wide cover with the logo, name and a line of text" loading="lazy"><figcaption>Covers for LinkedIn, Facebook, X, YouTube and Google Business</figcaption></figure>
+      </div>
+      <p>You also get black and white versions of your logo, a web manifest, a sitemap, colours as CSS variables, and one block of tags per page that you can paste into your HTML.</p>
+
+      <h2>How it works</h2>
+      <ol>
+        <li><b>Add your logo.</b> An SVG is best. The colours are read from it, and you can change them.</li>
+        <li><b>List your pages.</b> Each one gets its own share image, and you see it the way people will.</li>
+        <li><b>Download.</b> Upload the files to your site, or let mocha-og put the tags into your pages for you.</li>
+      </ol>
+
+      <h2>Common questions</h2>
+      <details><summary>Are my files uploaded anywhere?</summary><p>No. Everything is drawn by your own browser. Projects are saved in this browser only, and you can export them.</p></details>
+      <details><summary>What does it cost?</summary><p>Nothing. mocha-og is free and open source, without an account or a watermark.</p></details>
+      <details><summary>How large should a share image be?</summary><p>1200 by 630 pixels suits nearly every app. WhatsApp also asks for less than 600 KB. mocha-og keeps to both, and its check tells you if the picture on your page does not.</p></details>
+      <details><summary>I changed the picture, so why do apps still show the old one?</summary><p>Apps keep a copy and only look again when the address changes. mocha-og changes the address of a share image whenever the picture changes. Messages that were sent before keep the old one.</p></details>
+      <details><summary>I already have a site. Can I see what is wrong with it?</summary><p>Yes. Open Check and fix at the top, and add your pages or paste the HTML of one.</p></details>
+      <details><summary>Can I use it in my build?</summary><p>Yes, there is a command line tool that makes the same files. <a href="https://github.com/Courage-1984/mocha-og">See the code and instructions on GitHub.</a></p></details>
+    </section>
+    <footer>
+      <p>Free and open source. Nothing you add here is uploaded. <a href="https://github.com/Courage-1984/mocha-og">Code and command line tool</a></p>
+      <p>Emoji by Twemoji, licensed under CC BY 4.0.</p>
+    </footer>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
