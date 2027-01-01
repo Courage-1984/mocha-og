@@ -49,6 +49,7 @@ export const nodePlatform: Platform = {
   resolve,
   readFile: (path) => readFile(path),
   font: (name) => readFile(FONT_DIR + name),
+  fontTool: () => readFile(createRequire(import.meta.url).resolve('harfbuzzjs/dist/harfbuzz-subset.wasm')),
   emoji(config) {
     const dir = emojiDir(config.root, config.social.emoji);
     return dir ? (name) => readFile(join(dir, `${name}.svg`)).catch(() => undefined) : undefined;

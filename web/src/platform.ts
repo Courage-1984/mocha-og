@@ -1,5 +1,6 @@
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import resvgUrl from '@resvg/resvg-wasm/index_bg.wasm?url';
+import fontToolUrl from 'harfbuzzjs/dist/harfbuzz-subset.wasm?url';
 import { setPlatform, type Pixels } from '../../src/platform/index.js';
 import { toJpeg, toPixels } from './decode.js';
 import { encodePng } from './png.js';
@@ -58,6 +59,7 @@ setPlatform({
     return data;
   },
   font: (name) => load(FONTS[`../../templates/fonts/${name}`]!),
+  fontTool: async () => (await load(fontToolUrl)) as BufferSource,
   emoji: () => (name) => load(`${import.meta.env.BASE_URL}emoji/${name}.svg`).catch(() => undefined),
   render(svg) {
     const resvg = new Resvg(svg, { font: { loadSystemFonts: false } });

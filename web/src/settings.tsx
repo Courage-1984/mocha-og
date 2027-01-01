@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { contrast } from '../../src/palette/color.js';
 import type { Section } from './checks.js';
+import { Fonts } from './fonts.js';
 import type { Draft, Files, Preview } from './protocol.js';
 import { Choice, Drop, Field, Looks, NumberField, Picture, Slider, Toggle } from './ui.js';
 
@@ -64,8 +65,6 @@ function Colour({ name, label, p, path = `colors.${name}` }: { name: 'theme' | '
 
 const STYLES: [string, string][] = [['clean', 'Clean'], ['bold', 'Bold'], ['split', 'Split'], ['centered', 'Centred'], ['photo', 'Photo']];
 const BACKGROUNDS: [string, string][] = [['plain', 'Plain'], ['gradient', 'Gradient'], ['dots', 'Dots'], ['grid', 'Grid']];
-const FONTS: [string, string][] = [['inter', 'Inter, plain and clear'], ['bricolage-grotesque', 'Bricolage Grotesque, friendly'], ['space-grotesk', 'Space Grotesk, technical'], ['fraunces', 'Fraunces, warm with serifs'], ['playfair-display', 'Playfair Display, elegant'], ['jetbrains-mono', 'JetBrains Mono, like code']];
-const FONT_FILES = '.ttf,.otf,.woff,.woff2';
 
 const TYPES: [string, string][] = [['website', 'Page'], ['article', 'Article'], ['product', 'Product'], ['service', 'Service'], ['app', 'App']];
 
@@ -200,20 +199,7 @@ export function Settings(p: SettingsProps) {
         <Looks label="Style" value={social.style ?? 'clean'} options={STYLES} colors={palette} onChange={(v) => set('social.style', v)} />
         {social.style === 'photo' && !config.pages?.some((page: Draft) => page.image) && <p class="hint">Add a picture to a page, under Pages, to fill its card with it. Pages without one look like Clean.</p>}
         <Looks label="Background" value={social.background ?? 'plain'} options={BACKGROUNDS} colors={palette} onChange={(v) => set('social.background', v)} />
-        {social.fonts?.regular ? null : (
-          <div class="field">
-            <label for="card-font">Font for titles</label>
-            <select id="card-font" value={social.font ?? 'inter'} onChange={(e) => set('social.font', e.currentTarget.value)}>{FONTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          </div>
-        )}
-        <details class="more" open={Boolean(social.fonts?.regular)}>
-          <summary>Use your own font</summary>
-          <Drop class="small" label={social.fonts?.regular ? 'Change the regular font' : 'Add the regular font (TTF, OTF, WOFF or WOFF2)'} accept={FONT_FILES} onError={fail} onFiles={([f]) => p.attach('social.fonts.regular', 'fonts', f!)} />
-          {social.fonts?.regular && <>
-            <Drop class="small" label={social.fonts.bold ? 'Change the bold font' : 'Add the bold font, for titles'} accept={FONT_FILES} onError={fail} onFiles={([f]) => p.attach('social.fonts.bold', 'fonts', f!)} />
-            <p class="hint">Using {[social.fonts.regular, social.fonts.bold].filter(Boolean).map((f: string) => f.split('/').pop()).join(' and ')}. <button type="button" class="quiet" onClick={() => p.remove('Removed your font.', 'social.fonts')}>Remove your font</button></p>
-          </>}
-        </details>
+        <Fonts p={p} />
         {text('social.tagline', 'Line on the profile covers', { placeholder: site.description || 'Same as the site description' })}
         <Toggle label="Square share images too" checked={social.square ?? true} onChange={(v) => set('social.square', v)} />
         <Toggle label="Profile covers and avatar" checked={social.banners ?? true} onChange={(v) => set('social.banners', v)} />
@@ -257,10 +243,6 @@ export function Settings(p: SettingsProps) {
         <Toggle label="llms.txt, an overview for AI tools" checked={config.siteFiles?.llms ?? false} onChange={(v) => set('siteFiles.llms', v)} />
         <p class="hint">These go at the top of your site. If you already have a robots.txt or sitemap, keep yours. A site in a folder gets no robots.txt, as crawlers would not read it there.</p>
         {text('publicPath', 'Folder the files are served from', { placeholder: 'Taken from the web address' })}
-        <Drop class="small" label="Add a font for other scripts (Hebrew, Arabic, Japanese and so on)" accept=".ttf,.otf,.woff,.woff2" onError={fail} onFiles={([f]) => p.attach(`social.fallbackFonts.${social.fallbackFonts?.length ?? 0}`, 'fonts', f!)} />
-        {(social.fallbackFonts ?? []).map((f: string, i: number) => (
-          <p class="hint" key={f}>{f.split('/').pop()} <button type="button" class="quiet" onClick={() => p.remove('Removed the font.', 'social.fallbackFonts', i)}>Remove</button></p>
-        ))}
       </Group>
     </section>
   );

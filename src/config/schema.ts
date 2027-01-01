@@ -121,8 +121,15 @@ export const configSchema = z.strictObject({
       square: z.boolean().default(true),
       banners: z.boolean().default(true),
       tagline: z.string().optional(),
-      /** Your own font, used for everything. TTF, OTF, WOFF or WOFF2 files. */
-      fonts: z.strictObject({ regular: z.string(), bold: z.string().optional() }).optional(),
+      /** Your own font: TTF, OTF, TTC, WOFF or WOFF2 files. A variable font needs no separate bold. */
+      fonts: z
+        .strictObject({
+          regular: z.string(),
+          bold: z.string().optional(),
+          /** Leave small text in Inter and use the font for titles and names only. */
+          use: z.enum(['everything', 'titles']).default('everything'),
+        })
+        .optional(),
       /** Fonts for characters the main font lacks, such as Hebrew or Japanese. */
       fallbackFonts: z.array(z.string()).default([]),
       /** Folder of emoji SVGs named by code point. Found by itself when @twemoji/svg is installed. */

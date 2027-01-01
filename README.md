@@ -120,6 +120,8 @@ export default defineConfig({
 
 **Pictures on cards:** a page with an `image` gets a JPEG card, as a PNG would be too large for some chat apps.
 
+**Your own font:** set `social.fonts: { regular: './Brand.ttf', bold: './Brand-Bold.ttf' }`. TTF, OTF, TTC, WOFF and WOFF2 all work. A variable font needs no separate bold, as every weight is taken from the one file (use its TTF or OTF version for that). Add `use: 'titles'` to keep small text in Inter. In the studio you can add a file, or pick a font from your computer in Chrome and Edge.
+
 **Changed cards:** share image addresses end in `?v=` and a code that changes with the card, so that apps fetch the new one.
 
 **Sitemap and robots.txt:** if your site already has them, `inject` keeps yours. A site in a folder gets no `robots.txt`, as crawlers only read it at the top of a domain.
@@ -129,7 +131,7 @@ export default defineConfig({
 ## Emoji and other scripts
 
 - Emoji: `npm install -D @twemoji/svg`, or point `social.emoji` at a folder of SVGs named by code point.
-- Hebrew, Arabic, Japanese and others: list font files in `social.fallbackFonts`. Cards are laid out right to left when the language of the page calls for it.
+- Hebrew, Arabic, Japanese and others: list font files in `social.fallbackFonts`, or add one under Share images in the studio. Cards are laid out right to left when the language of the page calls for it.
 - For Arabic use Cairo, IBM Plex Sans Arabic or Amiri. The card renderer misplaces the dots of Noto Sans Arabic.
 
 ## Your own card design

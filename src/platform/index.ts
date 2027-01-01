@@ -17,6 +17,8 @@ export interface Platform {
   readFile(path: string): Promise<Uint8Array>;
   /** One of the bundled fonts in templates/fonts. */
   font(name: string): Promise<Uint8Array>;
+  /** The HarfBuzz program, which only variable fonts need. */
+  fontTool(): Promise<BufferSource>;
   /** Look up emoji pictures by code point, or nothing when there are none. */
   emoji(config: Config): ((name: string) => Promise<Uint8Array | undefined>) | undefined;
   /** Draw an SVG. The pixels have premultiplied alpha. */

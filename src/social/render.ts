@@ -1,5 +1,6 @@
 import satori, { type Font } from 'satori';
 import type { Config } from '../config/schema.js';
+import { fontOfWeight, isPackedVariable } from '../fonts/index.js';
 import { platform } from '../platform/index.js';
 import { rasterize } from '../svg.js';
 import { dataUri, MochaError, type Report } from '../util.js';
@@ -12,6 +13,9 @@ interface Task {
   rtl: boolean;
   report: Report;
 }
+
+/** The fonts of the last build. */
+let last: Font[] = [];
 
 export class Renderer {
   private constructor(
@@ -27,8 +31,9 @@ export class Renderer {
     const files: { name: string; file: string; weight: 400 | 700; bundled?: boolean }[] = [];
     const add = (name: string, file: string, weight: 400 | 700) => files.push({ name, file: platform().resolve(config.root, file), weight });
     if (custom) {
-      add('Custom', custom.regular, 400);
-      add('Custom', custom.bold ?? custom.regular, 700);
+      const name = custom.use === 'titles' ? 'Heading own' : 'Custom';
+      add(name, custom.regular, 400);
+      add(name, custom.bold ?? custom.regular, 700);
     }
     const ownHeading = !custom && font !== 'inter';
     if (ownHeading) for (const set of ['latin', 'latin-ext']) files.push({ name: `Heading ${set}`, file: `${font}-${set}-700-normal.woff2`, weight: 700, bundled: true });
@@ -36,19 +41,32 @@ export class Renderer {
       files.push({ name: 'Inter', file: `inter-latin-${weight}-normal.woff`, weight, bundled: true });
       files.push({ name: 'Inter Ext', file: `inter-latin-ext-${weight}-normal.woff`, weight, bundled: true });
     }
-    fallbackFonts.forEach((file, i) => add(`Fallback ${i + 1}`, file, 400));
+    fallbackFonts.forEach((file, i) => ([400, 700] as const).forEach((weight) => add(`Fallback ${i + 1}`, file, weight)));
     if (files.some(({ file }) => /noto.*arabic/i.test(file))) {
       report.warn('Satori misplaces the dots of Noto Sans Arabic. Cairo, IBM Plex Sans Arabic and Amiri come out right.');
     }
+    const read = new Map<string, Promise<Uint8Array>>();
     const fonts = await Promise.all(
       files.map(async ({ name, file, weight, bundled }): Promise<Font> => {
-        const data = await (bundled ? platform().font(file) : platform().readFile(file)).catch(() => { throw new MochaError(`Font not found: ${file}`); });
-        return { name, data: data as Font['data'], weight, style: 'normal' };
+        if (!read.has(file)) read.set(file, (bundled ? platform().font(file) : platform().readFile(file)).catch(() => { throw new MochaError(`Font not found: ${file}`); }));
+        const data = await read.get(file)!;
+        const font = (data: Uint8Array): Font => ({ name, data: data as Font['data'], weight, style: 'normal' });
+        if (bundled) return font(data);
+        if (weight === 700 && isPackedVariable(data)) report.warn(`${file} is a variable font in a packed format, so its real bold cannot be used. Use the TTF version instead.`);
+        return font(await fontOfWeight(data, weight));
       }),
     );
+    // Satori reads the fonts once per list, so hand it the same list for as long as nothing changed.
+    let list = last;
+    if (fonts.length !== last.length || fonts.some(({ name, data }, i) => data !== last[i]!.data || name !== last[i]!.name)) {
+      // A font that cannot be read would otherwise fail later, with a message nobody understands.
+      const own = files.map(({ file, bundled }, i) => ({ file, bundled, font: fonts[i]! })).filter(({ bundled }) => !bundled);
+      await Promise.all(own.map(({ file, font }) => satori('a', { width: 9, height: 9, fonts: [font] }).catch(() => { throw new MochaError(`Cannot read font: ${file}. Use a TTF, OTF, TTC, WOFF or WOFF2 file.`); })));
+      list = last = fonts;
+    }
     const names = [...new Set(files.map(({ name }) => name))];
     const family = names.filter((name) => !name.startsWith('Heading ')).join(', ');
-    return new Renderer(fonts, family, names.join(', '), platform().emoji(config));
+    return new Renderer(list, family, names.join(', '), platform().emoji(config));
   }
 
   private async asset(code: string, segment: string, report: Report): Promise<string | []> {

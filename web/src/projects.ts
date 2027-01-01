@@ -76,7 +76,7 @@ export const blankProject = (): Project => ({
 
 const untouched = JSON.stringify({ ...blankProject(), id: '' });
 /** Nothing was added or changed yet, so there is nothing worth keeping. */
-export const isBlank = (project: Project) => JSON.stringify({ ...project, id: '' }) === untouched;
+export const isBlank = (project: Project) => !Object.keys(project.files).length && JSON.stringify({ ...project, id: '' }) === untouched;
 
 /** The config to build: without empty values, and without questions that are only half filled in. */
 export function ready(config: Draft | undefined): Draft {

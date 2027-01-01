@@ -31,16 +31,34 @@ function surface(kind: Config['social']['background'], colors: Palette, muted: s
 /** Raise this when the built-in cards change their look, so that shared links pick up the new ones. */
 const DESIGN = 4;
 
+const known = new WeakMap<Uint8Array, string>();
+/** Fingerprint of a file from the config. Worked out once for as long as the file stays in memory, as fonts and photos are large. */
+async function fileHash(config: Config, path: string): Promise<string> {
+  const data = await platform().readFile(platform().resolve(config.root, path)).catch(() => undefined);
+  if (!data) return 'missing';
+  if (!known.has(data)) known.set(data, hash(data));
+  return known.get(data)!;
+}
+const fontHashes = new WeakMap<Config, Promise<string[]>>();
+/** Fingerprints of the site's own fonts, which are the same for every page. */
+function fontsOf(config: Config): Promise<string[]> {
+  const { fonts, fallbackFonts } = config.social;
+  const files = [fonts?.regular, fonts?.bold, ...fallbackFonts].filter((file) => file !== undefined);
+  const made = fontHashes.get(config) ?? Promise.all(files.map((file) => fileHash(config, file)));
+  fontHashes.set(config, made);
+  return made;
+}
+
 /** Fingerprint of everything that goes into a page's card. Cheap, as nothing is drawn. */
 export async function cardVersion(config: Config, page: Page, logo: Logo, palette: Palette): Promise<string> {
-  const file = async (path?: string) => path && platform().readFile(platform().resolve(config.root, path)).then(hash, () => 'missing');
+  const file = async (path?: string) => path && fileHash(config, path);
   const { title, shareTitle, description, shareDescription, type, template: name, author, datePublished, tag, price, currency, cta, locale } = page;
   // Left out: what is not on the card, and the emoji folder, which is a path that differs per computer.
   const { banners: _, square: __, tagline: ___, emoji: ____, templates, ...look } = config.social;
   const custom = Object.hasOwn(templates, name ?? '') ? templates[name!] : undefined;
   return hash(JSON.stringify([
     DESIGN, title, shareTitle, description, shareDescription, type, name, author, datePublished, tag, price, currency, cta, locale,
-    look, config.site.name, config.site.url, config.site.locale, palette, logo.version,
+    look, config.site.name, config.site.url, config.site.locale, palette, logo.version, ...(await fontsOf(config)),
     typeof custom === 'function' ? String(custom) : await file(custom), await file(page.image), await file(config.overrides[cardPath(page)]),
   ]));
 }

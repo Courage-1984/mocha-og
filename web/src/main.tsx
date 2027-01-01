@@ -179,6 +179,7 @@ function App() {
     syncFiles(usedFiles(project).files);
     download(await call('exportProject', { config }), `${fileName(project.name)}.mocha-og.zip`);
     syncFiles(project.files);
+    if (config.social?.fonts || config.social?.fallbackFonts) say("Exported, with your font inside. Check the font's licence before you share the project.");
   });
   const importProject = (file: { name: string; data: Uint8Array }) => work(async () => {
     const { config, files } = await call('importProject', file);

@@ -124,6 +124,18 @@ summary::-webkit-details-marker { display: none; }
 .page > summary code { font-weight: 400; color: var(--soft); }
 .page .body { padding: 4px 14px 16px; }
 .faq, .faq > div { display: grid; gap: 10px; }
+.fonts { display: grid; gap: 12px; }
+.fonts > legend { margin-bottom: 6px; font-weight: 700; font-size: 0.9rem; }
+.fonts > .quiet { justify-self: start; }
+.sheet { width: min(560px, calc(100vw - 32px)); max-height: min(720px, calc(100dvh - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: inherit; overflow: hidden; }
+.sheet[open] { display: grid; }
+.sheet::backdrop { background: #0008; }
+.sheet > div { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 12px; min-height: 0; padding: 20px 20px 0; }
+.sheet ul { display: grid; align-content: start; gap: 4px; min-height: 200px; margin: 0 -20px; padding: 4px 20px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.sheet li { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+.sheet li button { display: grid; gap: 2px; width: 100%; padding: 8px 12px; background: var(--well); text-align: left; font-weight: 400; }
+.sheet li small { color: var(--soft); }
+.sheet li span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.25rem; line-height: 1.5; }
 .inline { display: flex; gap: 8px; align-items: end; }
 .inline .field { flex: 1; }
 .colour { display: grid; grid-template-columns: 42px 1fr; gap: 8px; align-items: end; }
@@ -141,7 +153,7 @@ summary::-webkit-details-marker { display: none; }
 .drop.main img { max-height: 110px; }
 .drop.small img { width: 48px; height: 48px; object-fit: contain; border-radius: 6px; background: #fff; }
 .drop.on-white img, .drop.on-dark img { background: #202124; }
-.mini { display: inline-flex; justify-content: center; min-height: 36px; padding: 0 12px; font-size: 0.9rem; }
+.mini { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 12px; font-size: 0.9rem; }
 
 .results { padding: 24px 32px 64px; }
 .welcome { display: grid; justify-items: start; gap: 20px; max-width: 660px; margin: 0 auto; padding: 6vh 0 2vh; }
@@ -255,6 +267,9 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8p
 .toast.bad { border: 3px solid var(--bad); }
 .toast .quiet { font-size: 1.25rem; text-decoration: none; }
 
+@media (pointer: coarse) {
+  .desk { display: none; }
+}
 @media (max-width: 900px) {
   .studio { grid-template-columns: minmax(0, 1fr); }
   .settings { position: static; max-height: none; border-right: 0; padding-bottom: 12px; }
