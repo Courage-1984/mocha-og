@@ -124,6 +124,13 @@ describe('the check command', () => {
     expect((await checkAddress(base, { all: true, max: 1 })).pages).toHaveLength(1);
   });
 
+  it('prints nothing that could mislead a terminal', async () => {
+    const { pages, findings } = await audit({ 'index.html': html(GOOD.replace('Fine', 'Nice\u001b[2J\u001b]0;x\u0007 \u202egnp')) });
+    const text = describeAudit({ pages, findings });
+    expect(text).toContain('Title        Nice [2J ]0;x');
+    expect(text).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202e]/);
+  });
+
   it('gives up politely on what it cannot read', async () => {
     await expect(checkAddress(`${base}/gone`)).rejects.toThrow(/error 404/);
     await expect(checkAddress(`${base}/file`)).rejects.toThrow(/not a web page/);

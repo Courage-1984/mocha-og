@@ -104,6 +104,9 @@ export async function checkAddress(address: string, { all = false, max = 50 }: {
 
 const WORDS: Record<Level, string> = { error: 'error', warning: 'warning', tip: 'tip' };
 
+/** Text from a website may hold codes that move the cursor or hide lines in a terminal. */
+const printable = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ');
+
 /** The result as text. Problems that many pages share are listed once. */
 export function describeAudit({ pages, findings }: SiteAudit): string {
   const lines: string[] = [];
@@ -136,5 +139,5 @@ export function describeAudit({ pages, findings }: SiteAudit): string {
   const count = (level: Level) => sorted.filter((g) => g.finding.level === level).length;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   lines.push(`${sorted.length ? '\n' : ''}Checked ${plural(pages.length, 'page')}: ${order.map((level) => plural(count(level), level)).join(', ')}.`);
-  return lines.join('\n');
+  return lines.map((line) => line.split('\n').map(printable).join('\n')).join('\n');
 }
