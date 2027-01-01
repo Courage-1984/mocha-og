@@ -145,7 +145,7 @@ summary::-webkit-details-marker { display: none; }
 .results { padding: 24px 32px 64px; }
 .welcome { display: grid; justify-items: start; gap: 20px; max-width: 660px; margin: 0 auto; padding: 6vh 0 2vh; }
 .welcome h1 { font-size: clamp(2rem, 5vw, 3.25rem); }
-#app > .welcome { padding: 15vh 24px 6vh; }
+#first { padding: 15vh 24px 6vh; }
 .welcome .drop { width: 100%; }
 .tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 24px; border-bottom: 1px solid var(--line); padding: 4px 4px 0; }
 .tabs button { flex: none; border: 0; border-radius: 0; background: none; color: var(--soft); border-bottom: 3px solid transparent; }

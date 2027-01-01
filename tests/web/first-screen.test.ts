@@ -7,7 +7,15 @@ studio(() => {
     expect(html).toMatch(/<h1>One logo in[\s\S]*<h2>What you get<\/h2>[\s\S]*<h2>Common questions<\/h2>/);
     expect(html).toMatch(/<title>mocha-og: [^<]{20,60}<\/title>/);
     expect(html).toContain('"@type": "WebApplication"');
-    expect(await page.locator('h1').count()).toBe(1);
+    // From the first moment to the last there is exactly one heading: the plain page, then the studio.
+    await page.addInitScript(() => {
+      const seen: number[] = ((window as never as { seen: number[] }).seen = []);
+      const look = () => { if (document.body?.querySelector('#about')) seen.push(document.querySelectorAll('h1').length); requestAnimationFrame(look); };
+      look();
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Try the example' }).waitFor();
+    expect(await page.evaluate(() => [...new Set((window as never as { seen: number[] }).seen)])).toEqual([1]);
     await page.getByRole('heading', { name: 'What you get' }).waitFor();
     const broken = await page.evaluate(async () => {
       const images = [...document.querySelectorAll<HTMLImageElement>('#about img')];

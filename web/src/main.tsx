@@ -1,6 +1,6 @@
 import '@fontsource-variable/bricolage-grotesque/wght.css';
 import { render } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import demoLogo from '../../examples/demo/logo.svg?url';
 import markUrl from '../logo.svg?url';
 import { toCheck, toErrors, type Check, type Section } from './checks.js';
@@ -103,7 +103,12 @@ function App() {
 
   // The introduction in index.html is for people who have nothing open yet.
   const introduce = Boolean(project) && !hasLogo && mode === 'studio';
-  useEffect(() => { if (project) document.body.classList.toggle('working', !introduce); }, [introduce, project]);
+  // The page comes with its first screen as plain HTML. It stays until there is something to put in its place, so the page is never empty.
+  useLayoutEffect(() => {
+    if (!project) return;
+    document.getElementById('first')?.remove();
+    document.body.classList.toggle('working', !introduce);
+  }, [introduce, Boolean(project)]);
 
   if (!project) return null;
   const say = (text: string) => setToast({ text });
@@ -233,7 +238,4 @@ function App() {
   );
 }
 
-// The page comes with its first screen as plain HTML. The app takes its place.
-const root = document.getElementById('app')!;
-root.textContent = '';
-render(<App />, root);
+render(<App />, document.getElementById('app')!);
