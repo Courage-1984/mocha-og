@@ -25,9 +25,43 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
   });
 }
 
-export const listProjects = () => run<Project[]>('readonly', (s) => s.getAll());
-export const saveProject = (project: Project) => run('readwrite', (s) => s.put(project));
+/** Each save counts up, so a tab can tell that another tab saved the same project after it. */
+type Stored = Project & { saves?: number };
+const seen = new Map<string, number>();
+const take = ({ saves = 0, ...project }: Stored): Project => {
+  seen.set(project.id, saves);
+  return project;
+};
+
+export const listProjects = async () => (await run<Stored[]>('readonly', (s) => s.getAll())).map(take);
 export const deleteProject = (id: string) => run('readwrite', (s) => s.delete(id));
+/** Save, unless another tab saved this project in the meantime. Says whether it did. */
+export async function saveProject(project: Project): Promise<boolean> {
+  let done = true;
+  await run<Stored | undefined>('readwrite', (store) => {
+    const now: IDBRequest<Stored | undefined> = store.get(project.id);
+    now.onsuccess = () => {
+      const saves = now.result?.saves ?? 0;
+      done = !now.result || saves === (seen.get(project.id) ?? 0);
+      if (!done) return;
+      store.put({ ...project, saves: saves + 1 } satisfies Stored);
+      seen.set(project.id, saves + 1);
+    };
+    return now;
+  });
+  return done;
+}
+const stored = (id: string) => run<Stored | undefined>('readonly', (s) => s.get(id));
+/** Whether another tab saved this project after this tab last read or saved it. */
+export const isNewerElsewhere = async (id: string) => {
+  const now = await stored(id);
+  return Boolean(now) && (now!.saves ?? 0) !== (seen.get(id) ?? 0);
+};
+/** The saved version. From here on this tab may save over it. */
+export const catchUp = async (id: string) => {
+  const now = await stored(id);
+  return now && take(now);
+};
 
 export const lastId = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
 export const rememberId = (id: string) => { try { localStorage.setItem(LAST, id); } catch { /* private window */ } };

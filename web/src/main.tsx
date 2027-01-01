@@ -6,7 +6,7 @@ import markUrl from '../logo.svg?url';
 import { toCheck, toErrors, type Check, type Section } from './checks.js';
 import { call, syncFiles } from './client.js';
 import { Site } from './site.js';
-import { blankProject, deleteProject, isBlank, lastId, listProjects, ready, rememberId, saveProject, type Project } from './projects.js';
+import { blankProject, catchUp, deleteProject, isBlank, isNewerElsewhere, lastId, listProjects, ready, rememberId, saveProject, type Project } from './projects.js';
 import type { Draft, Preview } from './protocol.js';
 import { AllFiles, Checks, Code, Previews } from './results.js';
 import { logoSpec, Settings } from './settings.js';
@@ -59,6 +59,10 @@ function App() {
   const [toast, setToast] = useState<{ text: string; bad?: boolean; undo?: () => void }>();
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(true);
+  /** Another tab saved this project, so this one waits for a choice before it saves again. */
+  const [behind, setBehind] = useState(false);
+  /** The version that is already in storage. */
+  const kept = useRef<Project | undefined>(undefined);
   const live = useRef(project);
   live.current = project;
 
@@ -66,8 +70,23 @@ function App() {
     listProjects().catch(() => { setSaved(false); return [] as Project[]; }).then((all) => {
       const list = all.filter((p) => !isBlank(p));
       setProjects(list);
-      setProject(list.find((p) => p.id === lastId()) ?? list[0] ?? blankProject());
+      setProject((kept.current = list.find((p) => p.id === lastId()) ?? list[0] ?? blankProject()));
     });
+  }, []);
+
+  const save = (next = live.current) => {
+    if (!next || next === kept.current || isBlank(next)) return;
+    void saveProject(usedFiles(next)).then((done) => {
+      setSaved(true);
+      if (done) kept.current = next;
+      else if (live.current?.id === next.id) setBehind(true);
+    }, () => setSaved(false));
+  };
+  // Coming back to this tab is the moment to find out that another one went ahead.
+  useEffect(() => {
+    const look = () => void (live.current && isNewerElsewhere(live.current.id).then((newer) => newer && setBehind(true), () => undefined));
+    addEventListener('focus', look);
+    return () => removeEventListener('focus', look);
   }, []);
 
   const config = useMemo(() => ready(project?.config), [project?.config]);
@@ -77,13 +96,12 @@ function App() {
   useEffect(() => {
     if (!project || isBlank(project)) return;
     rememberId(project.id);
-    const save = () => saveProject(usedFiles(project)).then(() => setSaved(true), () => setSaved(false));
-    const timer = setTimeout(save, 400);
-    const hide = () => document.visibilityState === 'hidden' && void save();
+    const timer = setTimeout(() => !behind && save(project), 400);
+    const hide = () => document.visibilityState === 'hidden' && !behind && save(project);
     document.addEventListener('visibilitychange', hide);
     setProjects((list) => (list.some((p) => p.id === project.id) ? list.map((p) => (p.id === project.id ? project : p)) : [...list, project]));
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', hide); };
-  }, [project]);
+  }, [project, behind]);
 
   useEffect(() => {
     if (!project) return;
@@ -137,7 +155,11 @@ function App() {
     else put((list: unknown[]) => list.filter((_, i) => i !== index));
     setToast({ text, undo: () => put((now: unknown[] = []) => (index === undefined ? old : [...now.slice(0, index), old[index], ...now.slice(index)])) });
   };
-  const open = (next: Project) => { setToast(undefined); setPreview(undefined); setErrors([]); setPage(0); setProject(next); };
+  const show = (next: Project) => { setToast(undefined); setPreview(undefined); setErrors([]); setPage(0); setBehind(false); setProject(next); };
+  /** Switch project. The last edit may be younger than the pause before saving, so save it first. */
+  const open = (next: Project) => { if (!behind) save(); show(next); };
+  const loadNewer = () => void catchUp(project.id).then((newer) => { if (newer) show((kept.current = newer)); else setBehind(false); }, () => fail('That version could not be read.'));
+  const keepMine = () => void catchUp(project.id).then(() => { kept.current = undefined; setBehind(false); }, () => setBehind(false));
   const tryDemo = async () => {
     const data = new Uint8Array(await (await fetch(demoLogo)).arrayBuffer());
     change((p) => ({ ...p, name: 'Example', config: { ...DEMO, logo: { src: 'logo/logo.svg' } }, files: { 'logo/logo.svg': data } }));
@@ -147,7 +169,7 @@ function App() {
     await deleteProject(project.id).catch(() => undefined);
     const rest = projects.filter((p) => p.id !== project.id);
     setProjects(rest);
-    open(rest[0] ?? blankProject());
+    show(rest[0] ?? blankProject());
   };
   const work = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -177,13 +199,13 @@ function App() {
   return (
     <>
       <header>
-        <a class="brand" href={import.meta.env.BASE_URL}><img src={markUrl} alt="" />mocha-og</a>
+        <a class="brand" href={import.meta.env.BASE_URL}><img src={markUrl} alt="" /><span>mocha-og</span></a>
         <nav aria-label="Main">
           <button type="button" aria-current={mode === 'studio' ? 'page' : undefined} onClick={() => setMode('studio')}>Studio</button>
           <button type="button" aria-current={mode === 'html' ? 'page' : undefined} onClick={() => setMode('html')}>Check and fix</button>
         </nav>
         <details class="menu">
-          <summary>{project.name}</summary>
+          <summary><span>{project.name}</span></summary>
           <div>
             {known.length > 1 && <div class="field"><label for="project">Open project</label>
               <select id="project" value={project.id} onChange={(e) => open(known.find((p) => p.id === e.currentTarget.value)!)}>{known.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
@@ -232,6 +254,7 @@ function App() {
         </main>
       )}
       <div class="toast-area" role="status" aria-live="polite">
+        {behind && <div class="toast ask"><span>This project was changed in another tab. Nothing is saved here until you choose.</span><button type="button" onClick={loadNewer}>Load that version</button><button type="button" onClick={keepMine}>Keep this one</button></div>}
         {toast && <div class={toast.bad ? 'toast bad' : 'toast'}><span>{toast.text}</span>{toast.undo && <button type="button" onClick={() => { toast.undo!(); setToast(undefined); }}>Undo</button>}<button type="button" class="quiet" aria-label="Dismiss" onClick={() => setToast(undefined)}>×</button></div>}
       </div>
     </>
