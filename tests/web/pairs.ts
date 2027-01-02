@@ -70,5 +70,5 @@ export const pairs = (part: number, parts: number) => studio(() => {
       expect(Object.keys(studio).sort(), `project ${i}`).toEqual([...tool.made.keys()].sort());
       await sameFiles(studio, Object.fromEntries(tool.made), `project ${i} ${JSON.stringify(choice)}`);
     }
-  }, 300_000);
+  }, 900_000); // Under two minutes alone, over five with three browsers at the same time.
 });

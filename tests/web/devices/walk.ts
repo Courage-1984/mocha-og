@@ -73,7 +73,9 @@ async function walk(name: string, options: BrowserContextOptions, dark: boolean)
   expect(strFromU8(files['head/index.html']!)).toContain('Typed on a small keyboard');
   await page.getByText('Downloaded. Upload everything').waitFor();
   await right('a message at the bottom', false);
-  await press(button('Dismiss'));
+  // The message also closes by itself after 4 seconds, which a busy computer can reach first.
+  if (await button('Dismiss').count()) await press(button('Dismiss')).catch(async (e) => { if (await button('Dismiss').count()) throw e; });
+  await button('Dismiss').waitFor({ state: 'detached' });
 
   await press(button('Check and fix'));
   await page.getByLabel('Or paste the HTML of one page').fill('<!doctype html><html lang="en"><head><title>A pasted page</title></head><body></body></html>');
