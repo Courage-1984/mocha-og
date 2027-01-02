@@ -313,6 +313,8 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8p
   .menu > summary { max-width: 100%; padding: 0 10px; }
   .rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .settings, .results, .remind { padding-left: 16px; padding-right: 16px; }
+  .tabs { gap: 0; }
+  .tabs button { padding: 0 8px; }
   .shares { grid-template-columns: minmax(0, 1fr); }
   .files li { grid-template-columns: 52px minmax(0, 1fr); }
   .files li > .row { grid-column: 2; }
@@ -320,8 +322,7 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8p
   .menu > div { position: fixed; inset: 64px 16px auto; width: auto; }
 }
 @media (max-width: 380px) {
-  .tabs { gap: 0; }
-  .tabs button { padding: 0 8px; }
+  .tabs button { padding: 0 6px; }
   .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (prefers-reduced-motion: no-preference) {

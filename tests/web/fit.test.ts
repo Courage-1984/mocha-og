@@ -5,7 +5,7 @@ studio(() => {
   it('shows the project name in full on phones, in a header of two rows, with links large enough to tap', async () => {
     await page.getByRole('button', { name: 'Try the example' }).click();
     await page.getByAltText('YouTube cover').waitFor();
-    for (const width of [320, 360, 390]) {
+    for (const width of [320, 360, 380, 381, 390, 412, 430]) {
       await page.setViewportSize({ width, height: 800 });
       const name = await page.evaluate(() => {
         const box = document.querySelector('.menu > summary')!;
@@ -15,7 +15,8 @@ studio(() => {
       expect(name.hidden, `hidden part of the name at ${width}`).toBeLessThanOrEqual(0);
       expect(name.header, `header at ${width}`).toBeLessThan(115);
       const last = await page.getByRole('tab', { name: 'Checks' }).evaluate((tab) => tab.getBoundingClientRect().right - innerWidth);
-      expect(last, `hidden part of the last tab at ${width}`).toBeLessThanOrEqual(0);
+      // Letters are a few pixels wider on some systems, so there has to be room to spare.
+      expect(last, `the last tab against the edge at ${width}`).toBeLessThanOrEqual(-16);
     }
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const small = await page.evaluate(() => {
