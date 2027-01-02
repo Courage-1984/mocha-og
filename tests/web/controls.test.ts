@@ -233,6 +233,20 @@ studio(() => {
     await button('Go to setting').click();
   });
 
+  it('does not bring a project back that was deleted just after an edit', async () => {
+    await addLogo();
+    await menu();
+    await label('Project name').fill('Gone for good');
+    // The pause before saving ends while the question is still open.
+    page.once('dialog', (dialog) => void setTimeout(() => void dialog.accept(), 1000));
+    await button('Delete project').click();
+    await expect.poll(() => page.locator('.menu > summary').textContent()).toBe('Untitled');
+    await page.waitForTimeout(600);
+    await page.reload();
+    await page.getByLabel('Add your logo').waitFor();
+    expect(await page.locator('.menu > summary').textContent()).toBe('Untitled');
+  });
+
   it('keeps, switches, moves and deletes projects', async () => {
     await addLogo();
     await menu();

@@ -17,9 +17,8 @@ const loaded = new Map<string, Promise<Uint8Array>>();
 function load(url: string): Promise<Uint8Array> {
   let data = loaded.get(url);
   if (!data) {
-    data = fetch(url).then(async (r) => {
-      if (!r.ok) throw new Error(`Could not load ${url}. Check your connection and try again.`);
-      return new Uint8Array(await r.arrayBuffer());
+    data = fetch(url).then(async (r) => (r.ok ? new Uint8Array(await r.arrayBuffer()) : Promise.reject())).catch(() => {
+      throw new Error('Could not load a part of the studio. Check your connection, then change anything to try again.');
     });
     data.catch(() => loaded.delete(url));
     loaded.set(url, data);
@@ -80,4 +79,9 @@ setPlatform({
   encode: async (pixels, as = 'png') => (as !== 'jpeg' ? encodePng(pixels, as === 'fast') : offscreen ? toJpeg(pixels, canvas) : (await askPage({ encode: pixels })).data!),
 });
 
-export const ready = load(resvgUrl).then((wasm) => initWasm(wasm as BufferSource));
+let drawing: Promise<void> | undefined;
+/** Load what draws the pictures. After a lost connection, the next request tries again. */
+export function ready(): Promise<void> {
+  drawing ??= load(resvgUrl).then((wasm) => initWasm(wasm as BufferSource)).catch((e) => { drawing = undefined; throw e; });
+  return drawing;
+}

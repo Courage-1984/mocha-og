@@ -34,9 +34,15 @@ const take = ({ saves = 0, ...project }: Stored): Project => {
 };
 
 export const listProjects = async () => (await run<Stored[]>('readonly', (s) => s.getAll())).map(take);
-export const deleteProject = (id: string) => run('readwrite', (s) => s.delete(id));
+/** A save can still be on its way while its project is deleted. It must not bring the project back. */
+const deleted = new Set<string>();
+export const deleteProject = (id: string) => {
+  deleted.add(id);
+  return run('readwrite', (s) => s.delete(id)).catch((e) => { deleted.delete(id); throw e; });
+};
 /** Save, unless another tab saved this project in the meantime. Says whether it did. */
 export async function saveProject(project: Project): Promise<boolean> {
+  if (deleted.has(project.id)) return true;
   let done = true;
   await run<Stored | undefined>('readwrite', (store) => {
     const now: IDBRequest<Stored | undefined> = store.get(project.id);

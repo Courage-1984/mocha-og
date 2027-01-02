@@ -1,7 +1,7 @@
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { expect, it } from 'vitest';
 import { imageSize } from '../../src/pixels.js';
-import { LOGO, addLogo, allow, file, menu, page, save, square, studio } from './setup.js';
+import { LOGO, addLogo, allow, file, menu, openIn, page, save, square, studio } from './setup.js';
 
 const title = () => page.locator('.page').first().getByLabel(/^Title/);
 async function openPage() {
@@ -178,6 +178,21 @@ studio(() => {
     // Pages that were added for checking are gone with the old engine, so it asks for them.
     await page.getByRole('button', { name: 'Check and fix' }).click();
     await page.getByText('Add your pages again.').waitFor();
+  });
+
+  it('starts drawing after all when the connection was lost while the studio opened', async () => {
+    allow(/./);
+    let cut = true;
+    let tries = 0;
+    await openIn({}, (context) => context.route(/index_bg.*\.wasm/, (route) => { tries++; return cut ? route.abort('internetdisconnected') : route.continue(); }));
+    await expect.poll(() => tries).toBe(1);
+    await page.getByLabel('Add your logo').setInputFiles(file('mark.svg', LOGO));
+    await page.getByText(/Could not load a part of the studio/).first().waitFor();
+    cut = false;
+    await openPage();
+    await title().fill('Back again');
+    await page.getByAltText('Share image for Back again').waitFor();
+    await page.getByText(/Could not load a part of the studio/).first().waitFor({ state: 'detached' });
   });
 
   it('explains a lost connection, and picks up again', async () => {

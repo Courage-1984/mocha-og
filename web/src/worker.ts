@@ -268,13 +268,15 @@ const handlers: { [K in Kind]: (payload: Requests[K]['in'], id: number) => Promi
 };
 
 let queue: Promise<unknown> = Promise.resolve();
+ready().catch(() => undefined);
 onmessage = ({ data }: MessageEvent<Message>) => {
   if ('answer' in data) return answered(data as never);
   const { id, kind, payload } = data;
   if (kind === 'preview') latest = id;
   queue = queue.then(async () => {
     try {
-      await ready;
+      // The project's files have to arrive in any case, as they are sent only once.
+      if (kind !== 'files') await ready();
       post({ id, result: await (handlers[kind] as (p: unknown, id: number) => Promise<unknown>)(payload, id) });
     } catch (e) {
       if (!(e instanceof MochaError || e instanceof Stale)) console.error(e);
